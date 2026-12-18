@@ -236,6 +236,9 @@ npm test
 
 ## 开源与发布
 
+发布、部署和市场提交的详细步骤见 [docs/RELEASING.md](docs/RELEASING.md)。
+
+
 本项目使用 MIT 许可证，源码和发布配置以仓库 [liehong/dsh-wordpress-publisher](https://github.com/liehong/dsh-wordpress-publisher) 为准。npm 包名：`@liehong/dsh-wordpress-publisher`。
 
 DSH 社区插件市场（awesome-dsh-plugin / dshmarket）的收录条目见 `marketplace/liehong__dsh-wordpress-publisher.yml`。提交收录前需要公开 GitHub 仓库创建满 1 天、添加 `dsh-plugin` topic，并确保发布版本在 npm 上可安装。两件事都完成后再提交 PR；审核通过后市场页面会自动更新。
