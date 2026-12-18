@@ -1,0 +1,10 @@
+# Configuration for @liehong/dsh-wordpress-publisher.
+# The site URL and username can be set here, or supplied through the DSH
+# credential store as WP_BASE_URL / WP_USERNAME (environment variables with the
+# same names work too). The application password stays in a credential ref.
+- insert:
+    - id: wordpress-publisher
+      name: '@liehong/dsh-wordpress-publisher'
+      config:
+        applicationPasswordEnv: 'WP_APP_PASSWORD'
+        defaultStatus: 'draft'

@@ -1,0 +1,101 @@
+{
+  "name": "@liehong/dsh-wordpress-publisher",
+  "version": "2.0.0",
+  "description": "DeepSeek Harness plugin that publishes Markdown articles to WordPress and automatically searches the site for related posts, adds internal links, and selects matching ornamental-chicken images.",
+  "type": "module",
+  "main": "./dist/plugin.js",
+  "types": "./dist/plugin.d.ts",
+  "exports": {
+    ".": {
+      "types": "./dist/plugin.d.ts",
+      "default": "./dist/plugin.js"
+    },
+    "./library": {
+      "types": "./dist/index.d.ts",
+      "default": "./dist/index.js"
+    },
+    "./automation": {
+      "types": "./dist/automation.d.ts",
+      "default": "./dist/automation.js"
+    },
+    "./auto-publish": {
+      "types": "./dist/auto-publish.d.ts",
+      "default": "./dist/auto-publish.js"
+    },
+    "./locale/*.json": "./locale/*.json",
+    "./icon": "./icon.svg",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "src",
+    "test",
+    "lib",
+    "assets",
+    "docs",
+    "marketplace",
+    "cordis.patch.yml",
+    "locale/*.json",
+    "icon.svg",
+    "README.md",
+    "README.en.md",
+    "CHANGELOG.md",
+    "CONTRIBUTING.md",
+    "SECURITY.md",
+    "LICENSE",
+    "tsconfig.json"
+  ],
+  "dsh": {
+    "bundle": {
+      "patch": "./cordis.patch.yml"
+    }
+  },
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "typecheck": "tsc --noEmit",
+    "pretest": "npm run build",
+    "test": "node --test",
+    "prepack": "npm run build",
+    "prepublishOnly": "npm run build && node --test"
+  },
+  "publishConfig": {
+    "access": "public"
+  },
+  "author": "liehong",
+  "license": "MIT",
+  "homepage": "https://github.com/liehong/dsh-wordpress-publisher#readme",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/liehong/dsh-wordpress-publisher.git"
+  },
+  "bugs": {
+    "url": "https://github.com/liehong/dsh-wordpress-publisher/issues"
+  },
+  "devDependencies": {
+    "@deepseek-ai/cordis": "4.1.0",
+    "@deepseek-ai/dsh-tools": "0.2.2-rc.5",
+    "@types/node": "^22.0.0",
+    "typescript": "^5.6.0"
+  },
+  "peerDependencies": {
+    "@deepseek-ai/cordis": "~4.1.0",
+    "@deepseek-ai/dsh-tools": "^0.2.2-rc.5"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "keywords": [
+    "dsh",
+    "deepseek-harness",
+    "cordis",
+    "plugin",
+    "wordpress",
+    "markdown",
+    "publisher",
+    "seo",
+    "internal-links",
+    "images",
+    "ornamental-chicken",
+    "automation"
+  ]
+}
