@@ -145,6 +145,37 @@ test('apply validates automation configuration', () => {
   )
 })
 
+test('the auto publish tool exposes external image controls and validates external image config', () => {
+  const { ctx, tools } = createContext()
+  apply(ctx, {
+    baseUrl: 'https://example.com',
+    username: 'admin',
+  })
+  const auto = tools.find((tool) => tool.name === 'wordpress_auto_publish_post')
+  assert.ok(auto.parameters.properties.external_image)
+  assert.equal(auto.parameters.properties.external_image.type, 'boolean')
+  const imageSchema = auto.output.schema.properties.image.properties
+  assert.ok(imageSchema.external)
+
+  const invalid = createContext()
+  assert.throws(
+    () => apply(invalid.ctx, { baseUrl: 'https://example.com', username: 'admin', externalImages: 'yes' }),
+    /externalImages/,
+  )
+  assert.throws(
+    () => apply(invalid.ctx, { baseUrl: 'https://example.com', username: 'admin', externalImageMinWidth: 100 }),
+    /externalImageMinWidth/,
+  )
+  assert.throws(
+    () => apply(invalid.ctx, {
+      baseUrl: 'https://example.com',
+      username: 'admin',
+      breeds: [{ name: '测试鸡', aliases: ['测试鸡'], searchTerms: [''] }],
+    }),
+    /searchTerms/,
+  )
+})
+
 test('a missing site configuration is reported when a tool is called, not when the plugin loads', async () => {
   const { ctx, tools } = createContext()
   apply(ctx, {})

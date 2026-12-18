@@ -2,17 +2,17 @@
 
 把 Markdown 文章发布到 WordPress，并自动完成**站内文章检索、内链添加、观赏鸡配图选择**的 DeepSeek Harness（DSH）插件。
 
-当前版本：**2.0.0**。许可证：MIT。
+当前版本：**2.1.0**。许可证：MIT。
 
-> 插件本身只访问配置的 WordPress 站点，不下载外部图片，也不调用第三方图片搜索或生成接口。写稿前联网查资料这件事由插件内置的 `wordpress-auto-publish` 技能驱动，使用宿主已经配置的 DSH 搜索工具完成。
+> 自动配图优先使用配置的 WordPress 站点媒体库；启用外部配图时，会在需要时向 Wikimedia Commons 查询有明确许可的观赏鸡图片并上传到站点媒体库。插件不生成图片，也不抓取通用图片搜索结果。写稿前联网查资料由内置的 `wordpress-auto-publish` 技能通过宿主搜索工具完成。
 
 ## 功能
 
 - **`wordpress_auto_publish_post`**：全自动发布或更新。
   - 搜索站点内已发布文章，按主题、品种、分类和标题内容给相关文章打分。
   - 在正文的安全位置插入自然锚文本；无法安全插入的文章进入文末「相关阅读」区块。
-  - 从站点现有媒体库选择与文章品种/主题相关的观赏鸡图片，默认设为特色图片。
-  - 支持 `dry_run` 预览，不创建文章、不修改文章、不写媒体库。
+  - 从站点媒体库选择与文章品种/主题相关的观赏鸡图片；找不到同品种图片时，可从 Wikimedia Commons 获取许可图片并上传，默认设为特色图片，并保留来源和署名。
+  - 支持 `dry_run` 预览：不创建/修改文章、不上传媒体；外部图片只给出候选，不会下载。
   - 新建文章默认保存为草稿，只有显式传 `status: publish` 才会公开。
 - **`wordpress_search_content`**：只读搜索站内文章和媒体，同时返回分类 ID，方便选择分类或检查自动内链候选。
 - **`wordpress_test_connection`**：只读检查站点地址、用户名和应用密码。
@@ -21,7 +21,7 @@
 
 ## 自动处理流程
 
-`wordpress_auto_publish_post` 的站内处理分四步：
+`wordpress_auto_publish_post` 的自动处理分四步：
 
 1. **读取站点资料**
    - 读取最多 300 篇已发布文章（`searchMaxPosts` 可调），字段包括标题、链接、分类、特色图片 ID。
@@ -41,12 +41,12 @@
    - 正文锚文本默认至少 2 个汉字/有效词元，较短更容易多插链；提高 `minAnchorLength` 可以让锚文本更长、更克制。
 
 4. **配图**
-   - 先尝试匹配正文已提到的品种：图片自身的 alt、标题、说明、媒体库中的来源文章标题都会参与判断。
-   - 明确写了其他品种的图片会被排除；站点图标、视频和没有任何上下文来源的图片不会被选中。
-   - 文章没有明确品种时，优先使用相关文章的带图形象；有明确品种但找不到同品种图片时，默认允许回退到通用观赏鸡图片，并给出 warning。
+   - 先在站点媒体库中匹配品种或相关文章图片：图片的 alt、标题、说明和来源文章标题都会参与判断。明确写有其他品种的图片会被排除；站点图标、视频和没有任何上下文来源的图片也不会被选中。
+   - 站内没有合适图片，或者文章明确了品种、但站点只找到通用观赏鸡图片时，如果启用 `externalImages`，会到 Wikimedia Commons 搜索许可信息清楚的 CC BY、CC BY-SA、CC0 或公有领域图片。站点媒体库已有同品种图片时，不会发起外部请求。
+   - 外部图片会先核对许可、作者、尺寸、文件类型和来源域名，再下载到临时内存；随后作为新媒体上传到 WordPress，写入来源、许可和作者说明，并在文章中添加带 HTML 注释标记的图片来源区块。许可为 NC、ND、GFDL 或无法识别的图片不会被采用，也不会修改或删除站点原有媒体。
    - 默认只设置特色图片（`setFeaturedImage: true`、`insertInlineImage: false`）。很多 WordPress 主题会在正文上方自动显示特色图；如果你的主题不显示，可开启 `insertInlineImage`。
-   - 选中的图片 alt 为空且 `updateMediaAlt: true` 时，会用生成的安全描述补齐图片 alt；选中的媒体不会重新上传，也不会被替换文件。
-   - **不下载网络图片、不生成图片、不向媒体库上传新文件。**
+   - 选中的站点图片 alt 为空且 `updateMediaAlt: true` 时，会用安全描述补齐；选中的图片不会替换原文件。`dry_run` 会给出外部图片候选和来源信息，但不会下载或上传。
+   - 外部搜索或上传失败只记录 warning，不阻断文章保存；如果站点已有通用图，会保留该图。**不生成图片，也不抓取通用图片搜索结果。**
 
 ## 安装
 
@@ -60,7 +60,7 @@
 从 npm 安装：
 
 ```bash
-dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.0.0
+dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.1.0
 ```
 
 也可以打开 **Plugins（插件）→ Add plugin（添加插件）**，输入 `@liehong/dsh-wordpress-publisher`。新发布的版本可能被 pnpm 的“新版本保护期”暂时跳过，立即安装时请带明确版本号。
@@ -121,6 +121,7 @@ dsh web
     autoImage: true
     insertInlineImage: false
     setFeaturedImage: true
+    externalImages: true
 ```
 
 在 WordPress 后台 **用户 → 个人资料 → 应用程序密码** 创建一个专用的应用密码。不要使用 WordPress 登录密码。应用密码可以单独撤销；更改 WordPress 账号或密码后，只需更新凭据存储中的 `WP_APP_PASSWORD`，不必重启 DSH。
@@ -151,12 +152,13 @@ dsh web
 | `featured_media` | 强制使用指定媒体 ID；`0` 表示移除特色图 |
 | `auto_internal_links` | 本次是否自动加内链，默认跟随插件配置 |
 | `max_internal_links` | 本次最多新增内链数，0–10 |
-| `auto_image` | 本次是否从媒体库自动选图 |
+| `auto_image` | 本次是否自动配图（站点媒体库优先，必要时使用外部许可图片） |
+| `external_image` | 本次是否允许在站点媒体库没有合适图片时获取外部许可观赏鸡图片；默认跟随插件配置 |
 | `insert_inline_image` | 是否把选中的图插入正文，正文已有图片时跳过 |
 | `set_featured_image` | 是否把选中的图设为特色图片 |
-| `dry_run` | 只预览搜索结果、内链和图片选择，不写入任何内容 |
+| `dry_run` | 只预览搜索结果、内链和图片选择，不创建/修改文章、不上传媒体；外部图片只预览，不下载 |
 
-`dry_run` 返回的 `internalLinks` 会标明每条链接是 `inline`（有正文锚文本）还是进入相关阅读；`image.featuredSet`、`image.inlineInserted`、`image.altUpdated` 表示计划执行的动作。真正执行后，文章 ID、状态、链接和后台编辑地址会出现在结果里。
+`dry_run` 返回的 `internalLinks` 会标明每条链接是 `inline`（有正文锚文本）还是进入相关阅读；`image.featuredSet`、`image.inlineInserted`、`image.altUpdated` 表示计划执行的动作。使用外部图片时，`image.external` 和渲染结果会给出作者、许可和来源页；真正执行后，文章 ID、状态、链接和后台编辑地址会出现在结果里。
 
 `wordpress_search_content` 支持 `query`（留空则列出近期文章和媒体）和 `max_results`（1–20，默认 8）。返回的 `categories` 最多 30 个，包含 ID 和数量，方便给自动发布工具传 `categories`。
 
@@ -178,17 +180,31 @@ dsh web
 | `autoImage` | `true` | 自动配图默认开关 |
 | `insertInlineImage` | `false` | 是否把配图插入正文（主题已显示特色图时通常不需要） |
 | `setFeaturedImage` | `true` | 是否把选中图片设为特色图片 |
-| `imageFallback` | `true` | 找不到同品种图片时是否允许使用通用观赏鸡图片 |
+| `imageFallback` | `true` | 找不到同品种图片时是否允许使用通用观赏鸡图片（站点媒体库或外部来源） |
 | `defaultImageAlt` | `观赏鸡图片` | 选中图片 alt 为空时使用的兜底描述 |
+| `externalImages` | `true` | 站点媒体库没有合适图片时，是否从 Wikimedia Commons 获取并上传许可图片 |
+| `externalImageMinWidth` | `800` | 外部图片最小宽度（像素，范围 400–4000） |
+| `externalImageUserAgent` | 包标识 | 外部 API 请求的 User-Agent，单行、最多 256 字符；可附加联系方式 |
 | `minAnchorLength` | `2` | 普通正文锚文本的最短字符数（2–30）；提高后内链更少、更长 |
 | `searchMaxPosts` | `300` | 最多扫描的已发布文章数（1–2000） |
 | `searchMaxMedia` | `300` | 最多扫描的图片媒体数（1–2000） |
 | `updateMediaAlt` | `true` | 选中媒体的 alt 为空时，用安全描述补齐 |
 | `topicGroups` | 内置观赏鸡主题词组 | 数组，每项 `{ id, label?, keywords, weight? }`；提供后替换默认词表 |
-| `breeds` | 内置品种词表 | 数组，每项 `{ name, aliases }`；提供后替换默认词表 |
+| `breeds` | 内置品种词表 | 数组，每项 `{ name, aliases, searchTerms? }`；`searchTerms` 用于外部图片搜索，提供后替换默认品种词表 |
 | `excludePostIds` | `[]` | 永不作为内链目标的文章 ID |
 | `excludeImageIds` | `[]` | 永不自动选中的媒体 ID |
 | `registerSkill` | `true` | 是否注册内置的 `wordpress-auto-publish` 技能 |
+
+## 外部图片来源与许可
+
+- 外部配图来源固定为 **Wikimedia Commons**；不会抓取通用图片搜索结果，也不会生成图片。
+- 搜索先按文章的主品种（或无主品种时唯一识别到的品种）的 `searchTerms` 查找；默认品种词表已附带常见英文检索词。自定义 `breeds` 时可以增加 `searchTerms`，例如 `["Serama chicken"]`。
+- 只接受标注清楚的 **CC BY、CC BY-SA、CC0 或公有领域**许可。含 NC、ND 的许可、GFDL、许可缺失或无法识别的图片会被跳过。
+- 只下载 Wikimedia 域名下的 HTTPS 图片，限制文件大小，并核对 Content-Type 与文件头（JPEG/PNG/WebP）。
+- 下载后上传到媒体库，写入标题、alt、说明和来源；文章末尾会生成带注释标记的「图片来源」区块。重复运行会替换旧区块。
+- 文本筛选会排除明显不符的图片，例如说明中写「not a …」、菜品/肉食图、斗鸡/血腥描述，以及与当前文章不符的蛋/雏鸡图等。匹配依据是 API 元数据，不是视觉识别，发布前仍建议人工复核。
+- 搜索和许可筛选属于工程防护，不构成法律意见；是否需要额外署名、是否可用于商业场景，请按你的站点和所在地区最终确认。
+- 可用 `externalImages: false`（插件配置）或 `external_image: false`（单次调用）关闭外部配图。`dry_run` 不会下载或上传外部图片。
 
 ## 内置技能
 
@@ -199,16 +215,18 @@ dsh web
 3. 调用 `wordpress_auto_publish_post`；未明确要求公开时使用草稿。
 4. 汇报文章 ID、状态、链接、实际添加的内链、选中的图片和 warnings。
 
-这一步让“自动搜索”覆盖写作前的主题资料检索；自动发布工具本身负责站内搜索、内链和配图。项目文档和实现都不包含任何联网图片抓取或生成调用。
+这一步让“自动搜索”覆盖写作前的主题资料检索；自动发布工具本身负责站内搜索、内链和配图。自动发布工具在需要时联网查询 Wikimedia Commons 的许可图片，但不做通用图片搜索，也不生成图片。
 
 ## 安全与边界
 
-- 只向配置的 WordPress 站点发送站点地址、用户名和应用密码。
+- WordPress 的站点地址、用户名、应用密码和文章内容只发送到配置的 WordPress 站点。外部配图启用时，只向 Wikimedia Commons 发送由文章品种/主题派生的检索词；应用密码不会发送给 Wikimedia。
 - 应用密码只从凭据存储或环境变量读取；不会进入插件配置、工具结果或错误文本。
-- 只读取和写入 WordPress REST API：读取用户、已发布文章、分类、媒体；创建/更新文章；可选更新媒体空 alt。
-- 不删除文章，也不删除/替换媒体文件；不自动创建分类或标签。
+- WordPress 侧只通过 REST API 读写：读取用户、已发布文章、分类、媒体；创建/更新文章；上传外部图片；更新媒体 alt、标题、说明和来源。
+- 不删除文章或媒体，也不替换现有媒体文件；外部配图会新增媒体附件。如果外部图片上传成功而随后文章保存失败，媒体库中可能留下该附件，插件不会自动删除它。
+- 外部图片下载有域名白名单、协议、类型、文件头、大小限制；只接受明确的 CC BY、CC BY-SA、CC0 或公有领域许可，拒绝 NC、ND、GFDL 和未知许可。
+- 外部图片来源信息写入媒体说明和文章末尾的来源区块。平台元数据可能不准确，匹配也只是文本启发式；站点管理员仍需最终核对署名和许可。
 - 不读取或发布本地文件；文章正文由调用工具时传入。
-- 自动选图依赖标题、alt、caption、描述和来源文章标题；这不是图像识别，也没有联网搜图或生成能力。
+- 自动选图依赖站点图片标题、alt、caption、描述、来源文章标题，以及 Wikimedia API 的标题、描述和许可元数据；不是图像识别，也不生成图片。
 - 内链和配图都是由规则和站点词表决定的启发式结果，发布前建议用 `dry_run` 检查，尤其是新主题或新站点词表。
 - 主题若已在正文顶部显示特色图，开启 `insertInlineImage` 会产生视觉上的重复；默认关闭该选项。
 
@@ -220,13 +238,14 @@ npm run build
 npm test
 ```
 
-`npm test` 会先运行构建，再执行 `node --test`。测试覆盖：Markdown 转换、自动搜索排序、内链插入安全边界、相关阅读区块、图片选择与排除、配置解析、DSH 凭据读取，以及模拟 WordPress REST API 的创建/更新/预览流程。
+`npm test` 会先运行构建，再执行 `node --test`。测试覆盖：Markdown 转换、自动搜索排序、内链插入安全边界、相关阅读区块、站点图片选择与排除、外部图片检索/许可过滤/下载检查/上传与署名、配置解析、DSH 凭据读取，以及模拟 WordPress REST API 的创建/更新/预览流程。
 
 主要文件：
 
 - `src/plugin.ts`：DSH Host 插件入口与四个工具。
 - `src/automation.ts`：主题/品种识别、相关文章排序、锚文本和内链注入、媒体选择等纯逻辑。
 - `src/auto-publish.ts`：自动发布编排和 REST 调用。
+- `src/external-images.ts`：Wikimedia Commons 图片检索、许可过滤、下载校验。
 - `src/index.ts`：WordPress REST 客户端。
 - `src/skill.ts`：内置技能正文。
 - `lib/markdown.js`：零依赖 Markdown → HTML 转换。

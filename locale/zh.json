@@ -1,7 +1,7 @@
 {
   "meta": {
     "title": "WordPress 自动发布器",
-    "description": "把 Markdown 文章发布到 WordPress，并自动完成搜索、内链和配图优化。四个工具：wordpress_auto_publish_post 搜索站内已发布文章，添加内链（正文中的自然锚文本和文末相关阅读），从站点媒体库选择对应的观赏鸡图片、设置特色图片，并可选择插入正文；wordpress_search_content 读取文章、媒体和分类 ID；wordpress_test_connection 检查站点与应用密码；wordpress_publish_post 保留为手动发布工具。插件还注册 wordpress-auto-publish 技能，写稿前可以调用宿主的联网搜索工具检索主题资料。站点地址和用户名来自插件配置，或来自 DSH 凭据存储中的 WP_BASE_URL 和 WP_USERNAME；应用密码按 applicationPasswordEnv 指定的引用名读取（默认 WP_APP_PASSWORD），找不到时再读取环境变量。插件只链接已发布文章，只从现有媒体库选择图片（不下载外部图片、不生成图片、不上传媒体），默认扫描最多 300 篇文章和 300 个媒体，并可为选中的媒体补齐空 alt 文本。插件不会删除文章，也不会输出凭据。停用插件会移除工具和技能，站点内容和已保存的凭据不受影响。",
+    "description": "把 Markdown 文章发布到 WordPress，并自动完成站内搜索、内链和配图优化。四个工具：wordpress_auto_publish_post 搜索站内已发布文章，添加内链（正文自然锚文本和文末相关阅读），优先从站点媒体库选择对应的观赏鸡图片；没有合适图片且开启外部配图时，从 Wikimedia Commons 获取 CC 授权或公有领域图片，上传到媒体库、写入署名和许可信息，设为特色图片并可选择插入正文。wordpress_search_content 读取文章、媒体和分类 ID；wordpress_test_connection 检查站点与应用密码；wordpress_publish_post 保留为手动发布工具。插件还注册 wordpress-auto-publish 技能，写稿前可以调用宿主的联网搜索工具检索主题资料。站点地址和用户名来自插件配置，或来自 DSH 凭据存储中的 WP_BASE_URL 和 WP_USERNAME；应用密码按 applicationPasswordEnv 指定的引用名读取（默认 WP_APP_PASSWORD），找不到时再读取环境变量。插件只链接已发布文章；外部图片只接受标注清楚的 CC BY、CC BY-SA、CC0 和公有领域许可，并记录来源与署名。默认扫描最多 300 篇文章和 300 个媒体，并可为选中的图片补齐空 alt 文本。插件不会生成图片，也不会删除文章或媒体。停用插件会移除工具和技能，站点内容和已保存的凭据不受影响。",
     "detail": "docs/DETAIL.zh.md"
   }
 }

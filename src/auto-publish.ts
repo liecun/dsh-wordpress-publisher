@@ -5,14 +5,18 @@
 
 import { renderMarkdownToHtml } from '../lib/markdown.js'
 import {
+  appendAutoImageCredit,
   applyInternalLinks,
   buildArticleProfile,
   collectLinkHrefs,
   containsImage,
+  escapeHtmlAttribute,
+  escapeHtmlText,
   insertInlineImage,
   plainText,
   rankRelatedPosts,
   selectImage,
+  stripAutoImageCredit,
   titleKey,
   toAutomationPosts,
   type ApplyLinksResult,
@@ -20,11 +24,17 @@ import {
   type AutomationPost,
   type AutomationSettings,
   type BreedDefinition,
+  type ExternalImageAttribution,
   type ImageChoice,
   type InternalLink,
   type RankedPost,
   type TopicGroupDefinition,
 } from './automation.js'
+import {
+  downloadExternalImage,
+  findExternalImage,
+  type ExternalImageCandidate,
+} from './external-images.js'
 import {
   DshWpError,
   DshWpPublisher,
@@ -49,6 +59,9 @@ export interface AutoPublishConfig {
   setFeaturedImage: boolean
   imageFallback: boolean
   defaultImageAlt: string
+  externalImages: boolean
+  externalImageMinWidth: number
+  externalImageUserAgent: string
   minAnchorLength: number
   searchMaxPosts: number
   searchMaxMedia: number
@@ -74,6 +87,7 @@ export interface AutoPublishArgs {
   autoInternalLinks?: boolean
   maxInternalLinks?: number
   autoImage?: boolean
+  externalImage?: boolean
   insertInlineImage?: boolean
   setFeaturedImage?: boolean
   dryRun?: boolean
@@ -209,9 +223,82 @@ function imageFromMedia(
   }
 }
 
+function externalAttribution(candidate: ExternalImageCandidate): ExternalImageAttribution {
+  return {
+    provider: candidate.provider,
+    sourcePageUrl: candidate.sourcePageUrl,
+    ...(candidate.author === undefined ? {} : { author: candidate.author }),
+    licenseName: candidate.licenseName,
+    ...(candidate.licenseUrl === undefined ? {} : { licenseUrl: candidate.licenseUrl }),
+    attributionRequired: candidate.attributionRequired,
+  }
+}
+
+function externalAlt(candidate: ExternalImageCandidate, fallbackAlt: string): string {
+  return candidate.matchedBreed === undefined ? fallbackAlt : `${candidate.matchedBreed}观赏鸡图片`
+}
+
+function externalImageChoice(
+  candidate: ExternalImageCandidate,
+  fallbackAlt: string,
+): ImageChoice {
+  return {
+    mediaId: 0,
+    url: candidate.downloadUrl,
+    alt: externalAlt(candidate, fallbackAlt),
+    width: candidate.width,
+    height: candidate.height,
+    ...(candidate.matchedBreed === undefined ? {} : { matchedBreed: candidate.matchedBreed }),
+    match: candidate.match,
+    score: candidate.score,
+    external: externalAttribution(candidate),
+  }
+}
+
+function uploadedExternalChoice(
+  media: WpMedia,
+  candidate: ExternalImageCandidate,
+  fallbackAlt: string,
+): ImageChoice {
+  const choice = imageFromMedia(media, candidate.match, fallbackAlt, candidate.matchedBreed)
+  return {
+    ...choice,
+    alt: externalAlt(candidate, fallbackAlt),
+    score: candidate.score,
+    external: externalAttribution(candidate),
+  }
+}
+
+function externalCreditInline(attribution: ExternalImageAttribution): string {
+  const source = escapeHtmlAttribute(attribution.sourcePageUrl)
+  const provider = `<a href="${source}" rel="nofollow noopener" target="_blank">${escapeHtmlText(attribution.provider)}</a>`
+  const author = attribution.author === undefined
+    ? ''
+    : `<a href="${source}" rel="nofollow noopener" target="_blank">${escapeHtmlText(attribution.author)}</a>，`
+  const license = attribution.licenseUrl === undefined
+    ? escapeHtmlText(attribution.licenseName)
+    : `<a href="${escapeHtmlAttribute(attribution.licenseUrl)}" rel="nofollow noopener" target="_blank">${escapeHtmlText(attribution.licenseName)}</a>`
+  return `图片来源：${author}${provider}，${license}。`
+}
+
+function externalCreditBlock(attribution: ExternalImageAttribution): string {
+  return `<p class="dsh-wp-image-credit"><small>${externalCreditInline(attribution)}</small></p>`
+}
+
+function externalCreditPlain(attribution: ExternalImageAttribution, candidate: ExternalImageCandidate): string {
+  return [
+    `来源：${attribution.sourcePageUrl}`,
+    `作者：${attribution.author ?? '未提供'}`,
+    `许可：${attribution.licenseName}${attribution.licenseUrl === undefined ? '' : ` (${attribution.licenseUrl})`}`,
+    `原始标题：${candidate.title}`,
+    '由 @liehong/dsh-wordpress-publisher 自动下载并入库。',
+  ].join('\n')
+}
+
 /**
  * Create or update a post, automatically adding internal links and an image.
- * Media uploads are not implemented: images come from the site's media library.
+ * Site media is preferred; licensed Wikimedia Commons images can be fetched
+ * and uploaded as a fallback when external images are enabled.
  */
 export async function autoPublishPost(
   publisher: DshWpPublisher,
@@ -255,6 +342,7 @@ export async function autoPublishPost(
   const requestedMaxLinks = clampInteger(args.maxInternalLinks ?? config.maxInternalLinks, 0, 10)
   const maxLinks = autoLinksEnabled ? requestedMaxLinks : 0
   const autoImageEnabled = args.autoImage ?? config.autoImage
+  const externalImagesEnabled = args.externalImage ?? config.externalImages
   const inlineImagesEnabled = args.insertInlineImage ?? config.insertInlineImage
   const setFeaturedImage = args.setFeaturedImage ?? config.setFeaturedImage
   const dryRun = args.dryRun === true
@@ -267,6 +355,14 @@ export async function autoPublishPost(
     && (setFeaturedImage || inlineImagesEnabled)
   const needsSiteSearch = maxLinks > 0 || automaticImageSearch
 
+  if (automaticImageSearch) {
+    const withoutCredit = stripAutoImageCredit(content)
+    if (withoutCredit !== content) {
+      content = withoutCredit
+      contentChanged = true
+    }
+  }
+
   const settings = articleSettings(config)
   const profile = buildArticleProfile({ title, html: content, categories }, settings)
   let rankedPosts: RankedPost[] = []
@@ -275,6 +371,7 @@ export async function autoPublishPost(
   let siteIconId: number | undefined
   let postsScanned = 0
   let mediaScanned = 0
+  let mediaLibraryError: string | undefined
   let postsIndexed = true
   let applyResult: ApplyLinksResult = { html: content, links: [], warnings: [] }
 
@@ -324,9 +421,8 @@ export async function autoPublishPost(
         mediaScanned = media.length
       } catch (error) {
         if (isAbort(error, signal)) throw error
-        warnings.push(`Media library search failed; no image was selected automatically: ${errorMessage(error)}`)
+        mediaLibraryError = errorMessage(error)
       }
-      if (media.length === 0) warnings.push('The media library returned no images; no image was selected automatically.')
       try {
         const site = await publisher.getSiteInfo(effectiveSignal)
         siteIconId = site.siteIcon
@@ -339,6 +435,8 @@ export async function autoPublishPost(
 
   let choice: ImageChoice | undefined
   let mediaAltWasEmpty = false
+  let altUpdated = false
+  let externalCredit: ExternalImageAttribution | undefined
   if (manualImageNeeded) {
     const mediaItem = await publisher.getMedia(args.featuredMedia as number, effectiveSignal)
     choice = imageFromMedia(mediaItem, 'manual', profile.primaryBreed === undefined ? config.defaultImageAlt : `${profile.primaryBreed}观赏鸡图片`, profile.primaryBreed)
@@ -352,22 +450,106 @@ export async function autoPublishPost(
       if (isAbort(error, signal)) throw error
       warnings.push(`Could not read the existing featured image: ${errorMessage(error)}`)
     }
-  } else if (automaticImageSearch && media.length > 0) {
-    choice = selectImage({
-      profile,
-      posts: automationPosts,
-      ranked: rankedPosts,
-      media,
-      ...(siteIconId === undefined ? {} : { siteIconId }),
-      settings,
-      excludeMediaIds: config.excludeMediaIds,
-    })
+  } else if (automaticImageSearch) {
+    const localChoice = media.length > 0
+      ? selectImage({
+        profile,
+        posts: automationPosts,
+        ranked: rankedPosts,
+        media,
+        ...(siteIconId === undefined ? {} : { siteIconId }),
+        settings,
+        excludeMediaIds: config.excludeMediaIds,
+      })
+      : undefined
+    choice = localChoice
+    let externalChosen = false
+
+    const canImproveWithExternal = localChoice === undefined
+      || (localChoice.match === 'generic' && profile.breeds.length > 0)
+    if (externalImagesEnabled && canImproveWithExternal) {
+      const replacingGeneric = localChoice !== undefined
+      const allowGeneric = replacingGeneric
+        ? false
+        : profile.breeds.length === 0
+          ? true
+          : config.imageFallback
+      try {
+        const lookup = await findExternalImage({
+          profile,
+          settings,
+          allowGeneric,
+          minWidth: config.externalImageMinWidth,
+          signal: effectiveSignal,
+          userAgent: config.externalImageUserAgent,
+        })
+        warnings.push(...lookup.warnings)
+        const candidate = lookup.candidate
+        if (candidate !== undefined) {
+          if (dryRun) {
+            choice = externalImageChoice(candidate, config.defaultImageAlt)
+            externalChosen = true
+          } else {
+            try {
+              const asset = await downloadExternalImage(candidate, {
+                signal: effectiveSignal,
+                userAgent: config.externalImageUserAgent,
+              })
+              const uploaded = await publisher.uploadMedia({
+                data: asset.data,
+                fileName: asset.fileName,
+                mimeType: asset.mimeType,
+                signal: effectiveSignal,
+              })
+              const attribution = externalAttribution(candidate)
+              let metadataUpdated = false
+              try {
+                await publisher.updateMedia(uploaded.id, {
+                  altText: externalAlt(candidate, config.defaultImageAlt),
+                  title: candidate.title,
+                  caption: externalCreditInline(attribution),
+                  description: externalCreditPlain(attribution, candidate),
+                }, effectiveSignal)
+                metadataUpdated = true
+              } catch (error) {
+                if (isAbort(error, signal)) throw error
+                warnings.push(`External image was uploaded, but its alt and attribution metadata could not be saved: ${errorMessage(error)}`)
+              }
+              choice = uploadedExternalChoice(uploaded, candidate, config.defaultImageAlt)
+              externalChosen = true
+              externalCredit = attribution
+              altUpdated = metadataUpdated
+            } catch (error) {
+              if (isAbort(error, signal)) throw error
+              warnings.push(`External image download or upload failed: ${errorMessage(error)}`)
+            }
+          }
+        }
+      } catch (error) {
+        if (isAbort(error, signal)) throw error
+        warnings.push(`External image search failed: ${errorMessage(error)}`)
+      }
+    }
+
     if (choice === undefined) {
-      warnings.push('No matching image was found in the media library.')
+      if (mediaLibraryError !== undefined) {
+        warnings.push(`Site media library search failed: ${mediaLibraryError}`)
+      } else if (media.length === 0) {
+        warnings.push('The site media library returned no images.')
+      } else {
+        warnings.push('No matching image was found in the site media library.')
+      }
+      warnings.push(externalImagesEnabled
+        ? 'Licensed external image search found no usable image.'
+        : 'Licensed external image search is disabled.')
     } else if (choice.match === 'generic' && profile.primaryBreed !== undefined) {
       warnings.push(`No ${profile.primaryBreed}-specific image was found; a generic ornamental-chicken image was selected.`)
     }
-    if (choice !== undefined && config.updateMediaAlt) {
+
+    if (mediaLibraryError !== undefined && externalChosen) {
+      warnings.push(`Site media library search failed; a licensed external image was used instead: ${mediaLibraryError}`)
+    }
+    if (!externalChosen && choice !== undefined && config.updateMediaAlt) {
       try {
         const item = await publisher.getMedia(choice.mediaId, effectiveSignal)
         mediaAltWasEmpty = item.alt_text.trim() === ''
@@ -388,6 +570,11 @@ export async function autoPublishPost(
     }
   }
 
+  if (externalCredit !== undefined && !dryRun) {
+    content = appendAutoImageCredit(content, externalCreditBlock(externalCredit))
+    contentChanged = true
+  }
+
   let featuredMedia: number | undefined
   const featuredFromAuto = !manualFeaturedProvided && existingFeatured <= 0 && choice !== undefined && setFeaturedImage
   if (manualFeaturedProvided) {
@@ -399,7 +586,6 @@ export async function autoPublishPost(
   const plannedStatus = args.status ?? (existing?.status as AutoPublishStatus | undefined) ?? config.defaultStatus
 
   let finalPost: WpPost | undefined
-  let altUpdated = false
   if (!dryRun) {
     if (isUpdate) {
       const changes: Parameters<DshWpPublisher['updatePost']>[1] = {

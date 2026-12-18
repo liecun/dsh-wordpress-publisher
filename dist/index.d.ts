@@ -128,6 +128,25 @@ export interface ListMediaResult {
     total: number;
     totalPages: number;
 }
+/** 上传新媒体的选项（仅用于自动配图下载后的媒体入库）。 */
+export interface UploadMediaOptions {
+    /** 图片二进制数据 */
+    data: Uint8Array;
+    /** 文件名（建议 ASCII） */
+    fileName: string;
+    /** 图片 MIME 类型 */
+    mimeType: string;
+    /** 可选取消信号 */
+    signal?: AbortSignal;
+}
+/** 更新媒体字段的选项。 */
+export interface UpdateMediaOptions {
+    altText?: string;
+    title?: string;
+    caption?: string;
+    description?: string;
+    signal?: AbortSignal;
+}
 /** 站点级只读信息（来自 /wp-json/） */
 export interface WpSiteInfo {
     name?: string;
@@ -245,10 +264,13 @@ export declare class DshWpPublisher {
     listPosts(options?: ListPostsOptions): Promise<ListPostsResult>;
     /** 查询单篇媒体 */
     getMedia(mediaId: number, signal?: AbortSignal): Promise<WpMedia>;
-    /** 更新媒体字段（当前仅用于补齐空的 alt 文本）。 */
-    updateMedia(mediaId: number, changes: {
-        altText?: string;
-    }, signal?: AbortSignal): Promise<WpMedia>;
+    /** 更新媒体字段（alt、标题、说明、描述等）。 */
+    updateMedia(mediaId: number, changes: UpdateMediaOptions, signal?: AbortSignal): Promise<WpMedia>;
+    /**
+     * 上传一张图片到媒体库。上传后调用 updateMedia 写入 alt、说明和来源信息。
+     * 只接受 JPEG/PNG/WebP；文件名必须是单行 ASCII。
+     */
+    uploadMedia(options: UploadMediaOptions): Promise<WpMedia>;
     /** 分页查询媒体库 */
     listMedia(options?: ListMediaOptions): Promise<ListMediaResult>;
     /** 读取站点根信息；siteIcon 是 WordPress 站点图标媒体 ID，可用于避免把 logo 当文章配图。 */

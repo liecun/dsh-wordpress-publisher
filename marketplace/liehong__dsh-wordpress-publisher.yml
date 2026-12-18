@@ -2,6 +2,6 @@ url: https://github.com/liehong/dsh-wordpress-publisher
 name: liehong/dsh-wordpress-publisher
 category: tools
 description:
-  en: 'Publishes Markdown to WordPress and automatically searches published site posts, adds internal links, and selects ornamental-chicken images from the site media library.'
-  zh: '把 Markdown 发布到 WordPress，并自动搜索站内已发布文章、添加内链，再从站内媒体库选择对应的观赏鸡图片。'
+  en: 'Publishes Markdown to WordPress and automatically searches published site posts, adds internal links, and selects ornamental-chicken images. It prefers the site media library and can fetch, upload and attribute licensed Wikimedia Commons fallback images.'
+  zh: '把 Markdown 发布到 WordPress，并自动搜索站内已发布文章、添加内链、选择观赏鸡图片；优先使用站内媒体库，必要时从 Wikimedia Commons 获取、上传并标注有许可的图片。'
 icon: https://raw.githubusercontent.com/liehong/dsh-wordpress-publisher/main/assets/icon-180.png

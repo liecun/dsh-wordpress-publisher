@@ -1,5 +1,30 @@
 # Changelog
 
+## 2.1.0 — 2026-12-19
+
+### Added
+
+- Licensed external ornamental-chicken image fallback from Wikimedia Commons. The publisher still prefers the site media library, then searches Commons when no usable image exists (or when the local match is only generic and the article names a breed).
+- New config fields `externalImages` (default `true`), `externalImageMinWidth` (default 800), `externalImageUserAgent`, and per-call `external_image`.
+- External images are uploaded to the WordPress media library as new attachments. The plugin fills alt text, title, caption and description with the author, license and source page, and appends a marked image-credit block to the article. `dry_run` can preview an external candidate without downloading or uploading it.
+- Built-in English `searchTerms` for the default breeds, plus optional `breeds[].searchTerms` for custom breed lists.
+- New `src/external-images.ts` module and `./external-images` package export.
+- New tests cover query planning, license filtering, Commons API fallbacks, download validation, external upload/credit behavior, generic-image replacement, and binary media uploads.
+
+### Changed
+
+- External image search is enabled by default. Set `externalImages: false` (or pass `external_image: false` on a call) to use only the site media library.
+- Only clearly identified CC BY, CC BY-SA, CC0 and public-domain images are accepted. NonCommercial, NoDerivatives, GFDL and unknown licenses are rejected.
+- External lookups use Wikimedia Commons metadata and a strict host allow-list for downloads. Download size, MIME type and file signature are validated before upload.
+- The WordPress client now supports binary media upload and media title, caption and description updates.
+- Tool descriptions, locale metadata, the embedded skill, and README files now describe the external-image fallback and attribution workflow.
+
+### Security
+
+- WordPress credentials are never sent to Wikimedia Commons. Only article-derived search terms and metadata are sent there.
+- External candidates are filtered for license, author, dimensions, image type, obvious false breed claims, food/meat images and violent or irrelevant descriptions. This is a best-effort heuristic, not a guarantee of visual accuracy.
+- Uploaded external images receive visible attribution and media-library provenance. If article creation fails after a successful upload, the new attachment can remain in the media library; the plugin does not delete media.
+
 ## 2.0.0 — 2026-12-19
 
 ### Added

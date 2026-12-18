@@ -138,6 +138,27 @@ export interface ListMediaResult {
   totalPages: number;
 }
 
+/** 上传新媒体的选项（仅用于自动配图下载后的媒体入库）。 */
+export interface UploadMediaOptions {
+  /** 图片二进制数据 */
+  data: Uint8Array
+  /** 文件名（建议 ASCII） */
+  fileName: string
+  /** 图片 MIME 类型 */
+  mimeType: string
+  /** 可选取消信号 */
+  signal?: AbortSignal
+}
+
+/** 更新媒体字段的选项。 */
+export interface UpdateMediaOptions {
+  altText?: string
+  title?: string
+  caption?: string
+  description?: string
+  signal?: AbortSignal
+}
+
 /** 站点级只读信息（来自 /wp-json/） */
 export interface WpSiteInfo {
   name?: string;
@@ -497,10 +518,10 @@ export class DshWpPublisher {
     return this.request<WpMedia>('GET', `media/${mediaId}`, undefined, { context: 'edit' }, signal);
   }
 
-  /** 更新媒体字段（当前仅用于补齐空的 alt 文本）。 */
+  /** 更新媒体字段（alt、标题、说明、描述等）。 */
   async updateMedia(
     mediaId: number,
-    changes: { altText?: string },
+    changes: UpdateMediaOptions,
     signal?: AbortSignal,
   ): Promise<WpMedia> {
     if (!Number.isInteger(mediaId) || mediaId <= 0) {
@@ -508,7 +529,82 @@ export class DshWpPublisher {
     }
     const payload: Record<string, unknown> = {};
     if (changes.altText !== undefined) payload.alt_text = changes.altText;
-    return this.request<WpMedia>('POST', `media/${mediaId}`, payload, undefined, signal);
+    if (changes.title !== undefined) payload.title = changes.title;
+    if (changes.caption !== undefined) payload.caption = changes.caption;
+    if (changes.description !== undefined) payload.description = changes.description;
+    return this.request<WpMedia>('POST', `media/${mediaId}`, payload, undefined, changes.signal ?? signal);
+  }
+
+  /**
+   * 上传一张图片到媒体库。上传后调用 updateMedia 写入 alt、说明和来源信息。
+   * 只接受 JPEG/PNG/WebP；文件名必须是单行 ASCII。
+   */
+  async uploadMedia(options: UploadMediaOptions): Promise<WpMedia> {
+    if (!options || typeof options !== 'object') throw new DshWpError('上传媒体需要提供图片数据');
+    if (!(options.data instanceof Uint8Array) || options.data.byteLength === 0) {
+      throw new DshWpError('上传媒体需要提供非空的图片数据');
+    }
+    if (!['image/jpeg', 'image/png', 'image/webp'].includes(options.mimeType)) {
+      throw new DshWpError('上传媒体只支持 JPEG、PNG 或 WebP 图片');
+    }
+    const fileName = options.fileName.trim();
+    if (fileName === '' || !/^[A-Za-z0-9._-]+$/.test(fileName)) {
+      throw new DshWpError('媒体文件名只能包含 ASCII 字母、数字、点、下划线和连字符');
+    }
+
+    const url = buildRestUrl(this.baseUrl, 'media');
+    const body = new ArrayBuffer(options.data.byteLength);
+    new Uint8Array(body).set(options.data);
+    const controller = new AbortController();
+    const abortFromCaller = () => controller.abort();
+    if (options.signal?.aborted) {
+      controller.abort();
+    } else {
+      options.signal?.addEventListener('abort', abortFromCaller, { once: true });
+    }
+    const timer = setTimeout(() => controller.abort(), this.timeoutMs);
+    let response: Response;
+    try {
+      response = await fetch(url, {
+        method: 'POST',
+        headers: {
+          Authorization: buildBasicAuthHeader(this.username, this.getPassword()),
+          'Content-Disposition': `attachment; filename="${fileName}"`,
+          'Content-Type': options.mimeType,
+          Accept: 'application/json',
+        },
+        body,
+        signal: controller.signal,
+      });
+    } catch (err) {
+      if (options.signal?.aborted) {
+        const aborted = new DshWpError('WordPress 请求已取消');
+        aborted.name = 'AbortError';
+        throw aborted;
+      }
+      if (err instanceof Error && err.name === 'AbortError') {
+        throw new DshWpTimeoutError(this.timeoutMs);
+      }
+      throw new DshWpError(`网络请求失败: ${err instanceof Error ? err.message : String(err)}`);
+    } finally {
+      clearTimeout(timer);
+      options.signal?.removeEventListener('abort', abortFromCaller);
+    }
+
+    if (!response.ok) {
+      let wpError: { code: string; message: string } = {
+        code: 'http_error',
+        message: `HTTP ${response.status} ${response.statusText}`,
+      };
+      try {
+        const data: unknown = await response.json();
+        wpError = parseWpErrorResponse(data);
+      } catch {
+        // 响应体不是合法 JSON 时保留默认错误
+      }
+      throw new DshWpApiError(response.status, wpError.code, wpError.message);
+    }
+    return await response.json() as WpMedia;
   }
 
   /** 分页查询媒体库 */

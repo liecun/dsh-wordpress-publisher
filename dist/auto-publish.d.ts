@@ -19,6 +19,9 @@ export interface AutoPublishConfig {
     setFeaturedImage: boolean;
     imageFallback: boolean;
     defaultImageAlt: string;
+    externalImages: boolean;
+    externalImageMinWidth: number;
+    externalImageUserAgent: string;
     minAnchorLength: number;
     searchMaxPosts: number;
     searchMaxMedia: number;
@@ -43,6 +46,7 @@ export interface AutoPublishArgs {
     autoInternalLinks?: boolean;
     maxInternalLinks?: number;
     autoImage?: boolean;
+    externalImage?: boolean;
     insertInlineImage?: boolean;
     setFeaturedImage?: boolean;
     dryRun?: boolean;
@@ -79,7 +83,8 @@ export interface AutoPublishResult {
 declare function imageTitle(media: WpMedia): string;
 /**
  * Create or update a post, automatically adding internal links and an image.
- * Media uploads are not implemented: images come from the site's media library.
+ * Site media is preferred; licensed Wikimedia Commons images can be fetched
+ * and uploaded as a fallback when external images are enabled.
  */
 export declare function autoPublishPost(publisher: DshWpPublisher, config: AutoPublishConfig, args: AutoPublishArgs, signal?: AbortSignal): Promise<AutoPublishResult>;
 /** Exposed for tests and library consumers that want to inspect ranking without publishing. */

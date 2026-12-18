@@ -8,3 +8,5 @@
       config:
         applicationPasswordEnv: 'WP_APP_PASSWORD'
         defaultStatus: 'draft'
+        # Set to false to use only the site media library.
+        externalImages: true

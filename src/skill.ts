@@ -1,7 +1,7 @@
 /** Embedded skill that teaches the agent the full research → write → auto-publish workflow. */
 export const AUTO_PUBLISH_SKILL = {
   name: 'wordpress-auto-publish',
-  description: 'Research, write, update and publish WordPress articles with automatic site search, internal links and ornamental-chicken images.',
+  description: 'Research, write, update and publish WordPress articles with automatic site search, internal links and ornamental-chicken images, including licensed Wikimedia Commons fallback images.',
   whenToUse: 'Use when the user asks to write and publish an ornamental-chicken article to the configured WordPress site, or asks for automatic internal links and images on an article.',
   content: `# WordPress 自动发布流程
 
@@ -19,16 +19,16 @@ export const AUTO_PUBLISH_SKILL = {
 
 3. **自动发布**
    - 调用 \`wordpress_auto_publish_post\`，传入 \`title\`、\`content\`、\`categories\`/\`tags\`（如果有）、\`status\` 等。
-   - 工具会自动搜索站内已发布文章，选择相关文章插入内链，并从站点媒体库选择对应观赏鸡/品种图片，设置特色图片；只有开启 \`insert_inline_image\` 时才会在正文里插图。
+   - 工具会自动搜索站内已发布文章，选择相关文章插入内链，并优先从站点媒体库选择对应观赏鸡/品种图片。站点没有合适图片、且开启外部配图时，会从 Wikimedia Commons 搜索许可信息清楚的 CC 授权或公有领域图片，上传到媒体库、写入来源/许可/作者，并添加图片来源区块；只有开启 \`insert_inline_image\` 时才会在正文里插图。
    - 更新已有文章时传 \`post_id\`。不传 \`content\` 时工具会基于现有正文继续处理；不要为了自动内链而自行复制一份旧正文。
-   - 需要用户先确认时才设 \`dry_run=true\`；预览不会创建或修改文章，也不会写媒体库。
+   - 需要用户先确认时才设 \`dry_run=true\`；预览不会创建或修改文章，也不会上传媒体（外部图片检索可以进行预览，但不会下载或上传）。
    - 新建文章时，除非用户明确要公开，否则使用 \`status: "draft"\`；更新已有文章时一般省略 \`status\`，以保留它当前是草稿还是已公开。
 
 4. **交付**
    - 报告文章 ID、状态、链接/后台编辑链接（如果有）。
-   - 简要列出工具实际添加的内链和选中的图片；把 warnings 如实转告用户，尤其是没有找到对应品种图片、使用通用图片或站点搜索失败。
+   - 简要列出工具实际添加的内链和选中的图片；如果用了外部图片，说明来源、作者和许可。把 warnings 如实转告用户，尤其是没有找到对应品种图片、使用通用图片、外部搜索失败或站点搜索失败。
    - 不要把 WordPress 应用密码、凭据或内部环境变量名输出到正文中。
 
-可用的自动发布参数：\`post_id\`、\`status\`、\`categories\`、\`tags\`、\`slug\`、\`excerpt\`、\`auto_internal_links\`、\`max_internal_links\`、\`auto_image\`、\`insert_inline_image\`、\`set_featured_image\`、\`featured_media\`、\`dry_run\`。
+可用的自动发布参数：\`post_id\`、\`status\`、\`categories\`、\`tags\`、\`slug\`、\`excerpt\`、\`auto_internal_links\`、\`max_internal_links\`、\`auto_image\`、\`external_image\`、\`insert_inline_image\`、\`set_featured_image\`、\`featured_media\`、\`dry_run\`。
 `,
 } as const

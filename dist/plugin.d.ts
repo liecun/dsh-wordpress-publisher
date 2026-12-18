@@ -37,6 +37,12 @@ export interface Config {
     imageFallback?: boolean;
     /** Alt text used when the chosen media has none. Defaults to 观赏鸡图片. */
     defaultImageAlt?: string;
+    /** Fetch and upload a licensed external ornamental-chicken image when the media library has no usable match. Defaults to true. */
+    externalImages?: boolean;
+    /** Minimum width in pixels for an external image. Defaults to 800. */
+    externalImageMinWidth?: number;
+    /** User-Agent used for Wikimedia Commons requests. Defaults to the package identifier. */
+    externalImageUserAgent?: string;
     /** Minimum number of CJK characters in an ordinary inline anchor. Defaults to 2; raise it for fewer, longer anchors. */
     minAnchorLength?: number;
     /** Maximum number of published posts scanned for related links and image sources. Defaults to 300. */
@@ -47,7 +53,7 @@ export interface Config {
     updateMediaAlt?: boolean;
     /** Ornamental-chicken topic groups. Defaults to the built-in taxonomy. */
     topicGroups?: TopicGroupDefinition[];
-    /** Chicken breeds and aliases. Defaults to the built-in list. */
+    /** Chicken breeds, aliases and optional external-image search terms. Defaults to the built-in list. */
     breeds?: BreedDefinition[];
     /** Post IDs that must never be used as internal-link targets. */
     excludePostIds?: number[];

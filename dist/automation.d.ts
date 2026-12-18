@@ -4,7 +4,7 @@
  * Everything in this module is deterministic and side-effect free: it scores
  * existing site posts, chooses natural anchor text, injects internal links and
  * picks an image from the site's own media library. Network access stays in
- * `index.ts` and `auto-publish.ts`.
+ * `index.ts`, `auto-publish.ts` and `external-images.ts`.
  */
 import type { WpMedia } from './index.js';
 /** A configurable topic group used both for related-post search and anchors. */
@@ -19,6 +19,13 @@ export interface TopicGroupDefinition {
 export interface BreedDefinition {
     name: string;
     aliases: string[];
+    /**
+     * Optional search terms for licensed external-image providers. Use
+     * distinctive breed names (for example "Sebright chicken") rather than
+     * generic terms such as "chicken". When omitted, the name and aliases are
+     * used as a best-effort fallback.
+     */
+    searchTerms?: string[];
 }
 /** Settings that drive the automatic search, link and image pipeline. */
 export interface AutomationSettings {
@@ -83,7 +90,22 @@ export interface ApplyLinksResult {
     links: InternalLink[];
     warnings: string[];
 }
-/** An image selected from the site's media library. */
+/** Attribution details for an image fetched from a licensed external source. */
+export interface ExternalImageAttribution {
+    /** Display name of the source, for example "Wikimedia Commons". */
+    provider: string;
+    /** Public file page used for attribution and license verification. */
+    sourcePageUrl: string;
+    /** Author or attribution line, when the source provides one. */
+    author?: string;
+    /** Short license name, for example "CC BY-SA 4.0" or "CC0". */
+    licenseName: string;
+    /** License deed or summary URL, when available. */
+    licenseUrl?: string;
+    /** Whether the license requires attribution. */
+    attributionRequired: boolean;
+}
+/** An image selected from the site's media library or a licensed external source. */
 export interface ImageChoice {
     mediaId: number;
     url: string;
@@ -95,6 +117,7 @@ export interface ImageChoice {
     matchedBreed?: string;
     match: 'breed' | 'related' | 'generic' | 'manual';
     score: number;
+    external?: ExternalImageAttribution;
 }
 /** Default ornamental-chicken topic groups. Configure `topicGroups` to replace them. */
 export declare const DEFAULT_TOPIC_GROUPS: readonly TopicGroupDefinition[];
@@ -157,6 +180,14 @@ export declare function orderByDiversity(ranked: readonly RankedPost[]): RankedP
 export declare function insertAnchor(html: string, anchor: string, href: string, title?: string): string | null;
 /** Replace an older generated related-reading block, if present. */
 export declare function stripAutoRelatedSection(html: string): string;
+/** Remove the generated external-image credit block, if present. */
+export declare function stripAutoImageCredit(html: string): string;
+/**
+ * Add or replace the generated credit block for an externally sourced image.
+ * The block goes immediately before the generated related-reading section when
+ * one is present, otherwise at the end of the article.
+ */
+export declare function appendAutoImageCredit(html: string, creditHtml: string): string;
 /**
  * Add contextual internal links, then a related-reading block for chosen posts
  * whose anchor did not occur in a safe text position.

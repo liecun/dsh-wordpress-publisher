@@ -12,7 +12,9 @@ import {
   plainText,
   rankRelatedPosts,
   selectImage,
+  stripAutoImageCredit,
   stripAutoRelatedSection,
+  appendAutoImageCredit,
   titleKey,
   toAutomationPosts,
 } from '../dist/automation.js'
@@ -491,6 +493,18 @@ test('default settings contain ornamental-chicken groups and breeds', () => {
   assert.ok(DEFAULT_AUTOMATION_SETTINGS.topicGroups.some((group) => group.id === 'incubation'))
   assert.ok(DEFAULT_AUTOMATION_SETTINGS.breeds.some((breed) => breed.name === '元宝鸡'))
   assert.equal(DEFAULT_AUTOMATION_SETTINGS.relatedLinks, true)
+})
+
+test('generated image credits are marked, replace older credits, and stay before related reading', () => {
+  const related = '<p>正文</p>\n\n<!-- dsh-wp-publisher:related:start -->\n<h2>相关阅读</h2>\n<!-- dsh-wp-publisher:related:end -->'
+  const credit = '<p class="dsh-wp-image-credit"><small>图片来源：示例</small></p>'
+  const withCredit = appendAutoImageCredit(related, credit)
+  assert.ok(withCredit.indexOf('image-credit:start') < withCredit.indexOf('related:start'))
+  assert.match(withCredit, /dsh-wp-image-credit/)
+  const replaced = appendAutoImageCredit(withCredit, '<p class="dsh-wp-image-credit">新来源</p>')
+  assert.equal((replaced.match(/image-credit:start/g) ?? []).length, 1)
+  assert.match(replaced, /新来源/)
+  assert.ok(!stripAutoImageCredit(replaced).includes('dsh-wp-image-credit'))
 })
 
 test('plain text title conversion is safe for malformed response entities', () => {

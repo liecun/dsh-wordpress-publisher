@@ -4,7 +4,7 @@
  * Everything in this module is deterministic and side-effect free: it scores
  * existing site posts, chooses natural anchor text, injects internal links and
  * picks an image from the site's own media library. Network access stays in
- * `index.ts` and `auto-publish.ts`.
+ * `index.ts`, `auto-publish.ts` and `external-images.ts`.
  */
 /** Default ornamental-chicken topic groups. Configure `topicGroups` to replace them. */
 export const DEFAULT_TOPIC_GROUPS = [
@@ -83,21 +83,21 @@ export const DEFAULT_TOPIC_GROUPS = [
 ];
 /** Common ornamental-chicken breed names and aliases. Configure `breeds` to replace them. */
 export const DEFAULT_BREEDS = [
-    { name: '越南小竹鸡', aliases: ['越南小竹鸡', '小竹鸡', '越南迷你斗鸡', '迷你斗鸡', 'Gà tre'] },
-    { name: '元宝鸡', aliases: ['元宝鸡'] },
-    { name: '波兰鸡', aliases: ['波兰鸡', '凤头鸡'] },
-    { name: '丝羽乌骨鸡', aliases: ['丝羽乌骨鸡', '乌骨鸡', '丝羽'] },
-    { name: '矮脚鸡', aliases: ['矮脚鸡'] },
-    { name: '长尾鸡', aliases: ['长尾鸡'] },
-    { name: '卷羽鸡', aliases: ['卷羽鸡', '翻毛鸡'] },
-    { name: '塞拉玛', aliases: ['塞拉玛', '塞拉玛鸡'] },
-    { name: '科钦鸡', aliases: ['科钦鸡', '科钦'] },
+    { name: '越南小竹鸡', aliases: ['越南小竹鸡', '小竹鸡', '越南迷你斗鸡', '迷你斗鸡', 'Gà tre'], searchTerms: ['Ga Tre chicken', 'Vietnamese bamboo chicken'] },
+    { name: '元宝鸡', aliases: ['元宝鸡'], searchTerms: ['Yuanbao chicken'] },
+    { name: '波兰鸡', aliases: ['波兰鸡', '凤头鸡'], searchTerms: ['Polish chicken'] },
+    { name: '丝羽乌骨鸡', aliases: ['丝羽乌骨鸡', '乌骨鸡', '丝羽'], searchTerms: ['Silkie chicken'] },
+    { name: '矮脚鸡', aliases: ['矮脚鸡'], searchTerms: ['Japanese bantam'] },
+    { name: '长尾鸡', aliases: ['长尾鸡'], searchTerms: ['Phoenix chicken', 'Onagadori'] },
+    { name: '卷羽鸡', aliases: ['卷羽鸡', '翻毛鸡'], searchTerms: ['Frizzle chicken'] },
+    { name: '塞拉玛', aliases: ['塞拉玛', '塞拉玛鸡'], searchTerms: ['Serama chicken'] },
+    { name: '科钦鸡', aliases: ['科钦鸡', '科钦'], searchTerms: ['Cochin chicken'] },
     { name: '黄金五彩鸡', aliases: ['黄金五彩鸡', '五彩鸡'] },
-    { name: '鱼鳞鸡', aliases: ['鱼鳞鸡', '怀特鱼鳞', '鱼鳞怀特', '鱼鳞'] },
-    { name: '七彩山鸡', aliases: ['七彩山鸡', '山鸡'] },
-    { name: '东涛鸡', aliases: ['东涛鸡'] },
-    { name: '婆罗门鸡', aliases: ['婆罗门鸡', '婆罗门'] },
-    { name: '斗鸡', aliases: ['斗鸡'] },
+    { name: '鱼鳞鸡', aliases: ['鱼鳞鸡', '怀特鱼鳞', '鱼鳞怀特', '鱼鳞'], searchTerms: ['Wyandotte chicken'] },
+    { name: '七彩山鸡', aliases: ['七彩山鸡', '山鸡'], searchTerms: ['Ring-necked pheasant'] },
+    { name: '东涛鸡', aliases: ['东涛鸡'], searchTerms: ['Dong Tao chicken'] },
+    { name: '婆罗门鸡', aliases: ['婆罗门鸡', '婆罗门'], searchTerms: ['Brahma chicken'] },
+    { name: '斗鸡', aliases: ['斗鸡'], searchTerms: ['Game chicken', 'Asil chicken'] },
 ];
 export const DEFAULT_AUTOMATION_SETTINGS = {
     topicGroups: DEFAULT_TOPIC_GROUPS,
@@ -110,6 +110,8 @@ export const DEFAULT_AUTOMATION_SETTINGS = {
 };
 const RELATED_START = '<!-- dsh-wp-publisher:related:start -->';
 const RELATED_END = '<!-- dsh-wp-publisher:related:end -->';
+const IMAGE_CREDIT_START = '<!-- dsh-wp-publisher:image-credit:start -->';
+const IMAGE_CREDIT_END = '<!-- dsh-wp-publisher:image-credit:end -->';
 const NAMED_ENTITIES = {
     amp: '&',
     lt: '<',
@@ -655,6 +657,32 @@ export function stripAutoRelatedSection(html) {
     if (end < 0)
         return html;
     return `${html.slice(0, start)}${html.slice(end + RELATED_END.length)}`.trimEnd();
+}
+/** Remove the generated external-image credit block, if present. */
+export function stripAutoImageCredit(html) {
+    const start = html.indexOf(IMAGE_CREDIT_START);
+    if (start < 0)
+        return html;
+    const end = html.indexOf(IMAGE_CREDIT_END, start);
+    if (end < 0)
+        return html;
+    return `${html.slice(0, start)}${html.slice(end + IMAGE_CREDIT_END.length)}`.trimEnd();
+}
+/**
+ * Add or replace the generated credit block for an externally sourced image.
+ * The block goes immediately before the generated related-reading section when
+ * one is present, otherwise at the end of the article.
+ */
+export function appendAutoImageCredit(html, creditHtml) {
+    const clean = stripAutoImageCredit(html);
+    if (creditHtml.trim() === '')
+        return clean;
+    const block = `\n\n${IMAGE_CREDIT_START}\n${creditHtml.trim()}\n${IMAGE_CREDIT_END}`;
+    const relatedAt = clean.indexOf(RELATED_START);
+    if (relatedAt >= 0) {
+        return `${clean.slice(0, relatedAt).trimEnd()}${block}\n\n${clean.slice(relatedAt)}`;
+    }
+    return `${clean.trimEnd()}${block}`;
 }
 function buildRelatedSection(items, title, baseUrl) {
     if (items.length === 0)

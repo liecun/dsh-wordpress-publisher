@@ -9,6 +9,7 @@ import { defineTool } from '@deepseek-ai/dsh-tools';
 import { renderMarkdownToHtml } from '../lib/markdown.js';
 import { autoPublishPost, } from './auto-publish.js';
 import { DEFAULT_BREEDS, DEFAULT_TOPIC_GROUPS, plainText, } from './automation.js';
+import { DEFAULT_EXTERNAL_IMAGE_USER_AGENT } from './external-images.js';
 import { DshWpPublisher, normalizeBaseUrl } from './index.js';
 import { AUTO_PUBLISH_SKILL } from './skill.js';
 export const name = 'wordpress-publisher';
@@ -39,6 +40,18 @@ function normalizeNonEmptyString(value, fallback, field) {
     }
     return value.trim();
 }
+function normalizeUserAgent(value, fallback, field) {
+    if (value === undefined)
+        return fallback;
+    if (typeof value !== 'string') {
+        throw new Error(`wordpress-publisher: config.${field} must be a string`);
+    }
+    const normalized = value.replace(/[\r\n]+/g, ' ').trim();
+    if (normalized === '' || normalized.length > 256) {
+        throw new Error(`wordpress-publisher: config.${field} must be a non-empty single-line string of at most 256 characters`);
+    }
+    return normalized;
+}
 function normalizeIdList(value, field) {
     if (value === undefined)
         return [];
@@ -61,7 +74,11 @@ function defaultTopicGroups() {
     }));
 }
 function defaultBreeds() {
-    return DEFAULT_BREEDS.map((breed) => ({ name: breed.name, aliases: [...breed.aliases] }));
+    return DEFAULT_BREEDS.map((breed) => ({
+        name: breed.name,
+        aliases: [...breed.aliases],
+        ...(breed.searchTerms === undefined ? {} : { searchTerms: [...breed.searchTerms] }),
+    }));
 }
 function normalizeTopicGroups(value) {
     if (value === undefined)
@@ -126,7 +143,14 @@ function normalizeBreeds(value) {
         const aliases = Array.from(new Set(rawAliases.map((alias) => alias.trim())));
         if (aliases.length === 0)
             throw new Error(`wordpress-publisher: config.breeds[${index}].aliases must not be empty`);
-        return { name, aliases };
+        let searchTerms;
+        if (item.searchTerms !== undefined) {
+            if (!Array.isArray(item.searchTerms) || item.searchTerms.some((term) => typeof term !== 'string' || term.trim() === '')) {
+                throw new Error(`wordpress-publisher: config.breeds[${index}].searchTerms must be an array of non-empty strings`);
+            }
+            searchTerms = Array.from(new Set(item.searchTerms.map((term) => term.trim())));
+        }
+        return { name, aliases, ...(searchTerms === undefined ? {} : { searchTerms }) };
     });
 }
 function normalizeConfig(config) {
@@ -156,6 +180,9 @@ function normalizeConfig(config) {
         setFeaturedImage: normalizeBoolean(config.setFeaturedImage, true, 'setFeaturedImage'),
         imageFallback: normalizeBoolean(config.imageFallback, true, 'imageFallback'),
         defaultImageAlt: normalizeNonEmptyString(config.defaultImageAlt, '观赏鸡图片', 'defaultImageAlt'),
+        externalImages: normalizeBoolean(config.externalImages, true, 'externalImages'),
+        externalImageMinWidth: normalizeInteger(config.externalImageMinWidth, 800, 400, 4000, 'externalImageMinWidth'),
+        externalImageUserAgent: normalizeUserAgent(config.externalImageUserAgent, DEFAULT_EXTERNAL_IMAGE_USER_AGENT, 'externalImageUserAgent'),
         minAnchorLength: normalizeInteger(config.minAnchorLength, 2, 2, 30, 'minAnchorLength'),
         searchMaxPosts: normalizeInteger(config.searchMaxPosts, 300, 1, 2000, 'searchMaxPosts'),
         searchMaxMedia: normalizeInteger(config.searchMaxMedia, 300, 1, 2000, 'searchMaxMedia'),
@@ -407,7 +434,7 @@ export function apply(ctx, config = {}) {
     }));
     ctx.tools.register(defineTool({
         name: 'wordpress_auto_publish_post',
-        description: 'Create or update a WordPress post and automatically optimize it: search published posts on the site, add up to max_internal_links internal links (inline where a safe anchor exists, otherwise a related-reading block), select a matching ornamental-chicken image from the media library, set it as the featured image, and optionally insert it into the body. Markdown is converted to HTML by default. New posts default to draft. The application password stays in the DSH credential store or environment and is never stored in the post. The tool does not upload media or delete posts. Use dry_run to preview without writing.',
+        description: 'Create or update a WordPress post and automatically optimize it: search published posts on the site, add up to max_internal_links internal links (inline where a safe anchor exists, otherwise a related-reading block), select a matching ornamental-chicken image, set it as the featured image, and optionally insert it into the body. Site media is preferred; when none matches, a clearly licensed CC BY, CC BY-SA, CC0 or public-domain Wikimedia Commons image can be found, uploaded with attribution and used. Markdown is converted to HTML by default. New posts default to draft. The application password stays in the DSH credential store or environment and is never stored in the post. Use dry_run to preview without writing.',
         parameters: {
             title: {
                 type: 'string',
@@ -457,7 +484,11 @@ export function apply(ctx, config = {}) {
             },
             auto_image: {
                 type: 'boolean',
-                description: 'Choose a matching image from the site media library when the post has no featured image. Defaults to the plugin config (true).',
+                description: 'Choose a matching ornamental-chicken image when the post has no featured image. Site media is preferred; external images may be used when configured. Defaults to the plugin config (true).',
+            },
+            external_image: {
+                type: 'boolean',
+                description: 'Allow a licensed external ornamental-chicken image to be uploaded when the site media library has no matching image. Defaults to the plugin config (true).',
             },
             insert_inline_image: {
                 type: 'boolean',
@@ -469,7 +500,7 @@ export function apply(ctx, config = {}) {
             },
             dry_run: {
                 type: 'boolean',
-                description: 'Preview the search, links and image choice without creating, updating or touching media. Defaults to false.',
+                description: 'Preview the search, links and image choice without creating or updating posts and without uploading media. Defaults to false.',
             },
         },
         output: {
@@ -517,6 +548,18 @@ export function apply(ctx, config = {}) {
                             inlineInserted: { type: 'boolean', required: true },
                             featuredSet: { type: 'boolean', required: true },
                             altUpdated: { type: 'boolean', required: true },
+                            external: {
+                                type: 'object',
+                                additionalProperties: false,
+                                properties: {
+                                    provider: { type: 'string', required: true },
+                                    sourcePageUrl: { type: 'string', required: true },
+                                    author: { type: 'string' },
+                                    licenseName: { type: 'string', required: true },
+                                    licenseUrl: { type: 'string' },
+                                    attributionRequired: { type: 'boolean', required: true },
+                                },
+                            },
                         },
                     },
                     search: {
@@ -567,8 +610,22 @@ export function apply(ctx, config = {}) {
                         value.image.inlineInserted ? 'inline' : '',
                         value.image.featuredSet ? 'featured' : '',
                         value.image.altUpdated ? 'alt updated' : '',
+                        value.image.external !== undefined ? 'external' : '',
                     ].filter(Boolean).join(', ');
-                    lines.push(`Image: #${value.image.mediaId} ${value.image.alt} (${value.image.match}${labels === '' ? '' : `, ${labels}`})`);
+                    const identity = value.image.mediaId > 0 ? `#${value.image.mediaId}` : 'external candidate';
+                    lines.push(`Image: ${identity} ${value.image.alt} (${value.image.match}${labels === '' ? '' : `, ${labels}`})`);
+                    if (value.image.external !== undefined) {
+                        const source = [
+                            value.image.external.provider,
+                            value.image.external.licenseName,
+                            ...(value.image.external.author === undefined ? [] : [value.image.external.author]),
+                        ].join(' · ');
+                        lines.push(`Image source: ${source}`);
+                        if (value.image.external.sourcePageUrl !== undefined)
+                            lines.push(`Source page: ${value.image.external.sourcePageUrl}`);
+                        if (value.image.mediaId < 1)
+                            lines.push('The external image was not uploaded because this was a preview.');
+                    }
                 }
                 else {
                     lines.push('Image: none selected.');
@@ -630,6 +687,7 @@ export function apply(ctx, config = {}) {
                 ...(args.auto_internal_links === undefined ? {} : { autoInternalLinks: args.auto_internal_links }),
                 ...(args.max_internal_links === undefined ? {} : { maxInternalLinks: args.max_internal_links }),
                 ...(args.auto_image === undefined ? {} : { autoImage: args.auto_image }),
+                ...(args.external_image === undefined ? {} : { externalImage: args.external_image }),
                 ...(args.insert_inline_image === undefined ? {} : { insertInlineImage: args.insert_inline_image }),
                 ...(args.set_featured_image === undefined ? {} : { setFeaturedImage: args.set_featured_image }),
                 ...(args.dry_run === undefined ? {} : { dryRun: args.dry_run }),

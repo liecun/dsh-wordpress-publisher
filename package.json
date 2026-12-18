@@ -1,7 +1,7 @@
 {
   "name": "@liehong/dsh-wordpress-publisher",
-  "version": "2.0.0",
-  "description": "DeepSeek Harness plugin that publishes Markdown articles to WordPress and automatically searches the site for related posts, adds internal links, and selects matching ornamental-chicken images.",
+  "version": "2.1.0",
+  "description": "DeepSeek Harness plugin that publishes Markdown articles to WordPress and automatically searches the site for related posts, adds internal links, and selects ornamental-chicken images from the site library or licensed Wikimedia Commons sources.",
   "type": "module",
   "main": "./dist/plugin.js",
   "types": "./dist/plugin.d.ts",
@@ -21,6 +21,10 @@
     "./auto-publish": {
       "types": "./dist/auto-publish.d.ts",
       "default": "./dist/auto-publish.js"
+    },
+    "./external-images": {
+      "types": "./dist/external-images.d.ts",
+      "default": "./dist/external-images.js"
     },
     "./locale/*.json": "./locale/*.json",
     "./icon": "./icon.svg",
@@ -96,6 +100,8 @@
     "internal-links",
     "images",
     "ornamental-chicken",
+    "wikimedia-commons",
+    "creative-commons",
     "automation"
   ]
 }

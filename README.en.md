@@ -2,17 +2,17 @@
 
 A DeepSeek Harness (DSH) plugin that publishes Markdown articles to WordPress and automatically **searches the site, adds internal links and selects a matching ornamental-chicken image**.
 
-Current version: **2.0.0**. License: MIT.
+Current version: **2.1.0**. License: MIT.
 
-> The plugin itself only talks to the configured WordPress site. It does not download or generate images and does not call third-party image-search APIs. Pre-writing web research is handled by the bundled `wordpress-auto-publish` skill through the DSH web-search tools already configured on the host.
+> Automatic images come from the configured WordPress media library first. When external images are enabled, the plugin can query Wikimedia Commons for clearly licensed ornamental-chicken images and upload them to the site media library. It does not generate images or scrape general image search results. Pre-writing web research is handled by the bundled `wordpress-auto-publish` skill through the host's DSH web-search tools.
 
 ## Features
 
 - **`wordpress_auto_publish_post`** — create or update a post with automatic optimization:
   - Searches published posts and scores related posts by topic, breed, category and title content.
   - Adds contextual internal-link anchors where safe; posts that cannot be anchored safely go into a related-reading block.
-  - Selects a matching ornamental-chicken image from the site's existing media library and sets it as the featured image by default.
-  - Supports `dry_run` for previewing without changing posts or media.
+  - Selects a matching ornamental-chicken image from the site media library; when no breed-specific local image is available, it can fetch a licensed Wikimedia Commons image, upload it, preserve its source and attribution, and set it as the featured image by default.
+  - Supports `dry_run`: previews search, links and image choices without changing posts or uploading media; external images remain preview candidates only.
   - New posts default to `draft`; pass `status: publish` only when a public post is intended.
 - **`wordpress_search_content`** — read-only search of published posts and media, plus category IDs for choosing categories or reviewing link candidates.
 - **`wordpress_test_connection`** — read-only check of the site, username and application password.
@@ -40,12 +40,12 @@ Current version: **2.0.0**. License: MIT.
    - Ordinary anchors default to a minimum of 2 CJK characters/word units. Raise `minAnchorLength` for fewer, longer anchors.
 
 4. **Image selection**
-   - It first looks for a breed match using the image's alt text, title, caption, description and the featured images of earlier source posts.
-   - Images that explicitly name a different breed are excluded. The site icon, videos and images with no source/context are not selected.
-   - For an article without a specific breed, a related post's featured image is preferred. For a specific breed with no matching image, a generic ornamental-chicken image may be used when `imageFallback` is on, and a warning is reported.
+   - Site media is matched first using image alt text, title, caption, description and the featured images of earlier source posts. Images that explicitly name another breed are excluded; the site icon, videos and images without context are not selected.
+   - If the site library has no usable match, or it has only a generic ornamental image while the article names a breed, external image lookup is attempted when `externalImages` is on. The plugin searches Wikimedia Commons for clearly licensed CC BY, CC BY-SA, CC0 or public-domain images. It does not contact Commons when the site library already has a same-breed image.
+   - External candidates are checked for license, author, dimensions, MIME type and Wikimedia image hosts before download. A candidate is uploaded as a new WordPress media item; alt, title, caption, description, source, author and license are written, and a marked image-credit block is added to the article. NC, ND, GFDL and unidentified licenses are rejected. Existing site media is never modified or deleted.
    - The default strategy is featured-image-only (`setFeaturedImage: true`, `insertInlineImage: false`) because many themes display the featured image above the body. Enable inline insertion when the theme does not.
-   - If the selected media has an empty alt attribute and `updateMediaAlt` is true, the plugin fills it with a safe description. It never re-uploads or replaces files.
-   - **No external image download, generation, or new media upload.**
+   - If a selected site media item has an empty alt attribute and `updateMediaAlt` is true, the plugin fills it with a safe description. `dry_run` reports external candidates and sources but does not download or upload them.
+   - External search or upload failures are warnings and do not block saving the post; an existing generic site image remains available. **No image generation or general image-search scraping.**
 
 ## Install
 
@@ -59,7 +59,7 @@ Requirements:
 From npm:
 
 ```bash
-dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.0.0
+dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.1.0
 ```
 
 You can also use **Plugins → Add plugin** and search for `@liehong/dsh-wordpress-publisher`. Pnpm may skip a fresh npm release for a short protection window; pinning the version is the reliable way to install it immediately.
@@ -120,6 +120,7 @@ You can also keep the site URL and username in the plugin configuration and leav
     autoImage: true
     insertInlineImage: false
     setFeaturedImage: true
+    externalImages: true
 ```
 
 Create a dedicated application password in WordPress under **Users → Profile → Application Passwords**. Never use the account login password. The application password can be revoked independently; rotating it requires updating the credential/store value, not restarting DSH.
@@ -150,12 +151,13 @@ Describe the task in a session; the bundled skill guides the full workflow:
 | `featured_media` | Force an existing media ID; `0` removes the featured image on update |
 | `auto_internal_links` | Whether this call adds internal links; defaults to plugin config |
 | `max_internal_links` | Maximum new links for this call, 0–10 |
-| `auto_image` | Whether this call searches the media library for an image |
+| `auto_image` | Whether this call selects an image (site library first, licensed external fallback when configured) |
+| `external_image` | Whether this call may fetch a licensed external ornamental-chicken image when the media library has no suitable match; defaults to plugin config |
 | `insert_inline_image` | Whether to insert the selected image into the body (skipped if an image is already present) |
 | `set_featured_image` | Whether the selected image becomes the featured image |
-| `dry_run` | Preview search, links and image choice without writing anything |
+| `dry_run` | Preview search, links and image choices without changing posts or uploading media; external images are not downloaded |
 
-In a dry run, `internalLinks` marks each link as `inline` or related-reading. `image.featuredSet`, `image.inlineInserted` and `image.altUpdated` describe the planned actions. After a real call, the result includes the post ID, status, URL and edit URL.
+In a dry run, `internalLinks` marks each link as `inline` or related-reading. `image.featuredSet`, `image.inlineInserted` and `image.altUpdated` describe the planned actions. For external images, `image.external` and the rendered output include the author, license and source page. After a real call, the result includes the post ID, status, URL and edit URL.
 
 `wordpress_search_content` accepts `query` (empty lists recent content) and `max_results` (1–20, default 8). Its `categories` array (up to 30 items) includes IDs and counts.
 
@@ -175,17 +177,31 @@ In a dry run, `internalLinks` marks each link as `inline` or related-reading. `i
 | `autoImage` | `true` | Default automatic-image switch |
 | `insertInlineImage` | `false` | Insert the chosen image into the body; usually unnecessary when the theme prints featured images |
 | `setFeaturedImage` | `true` | Set the chosen image as the featured image |
-| `imageFallback` | `true` | Allow a generic ornamental-chicken image when no breed-specific image exists |
+| `imageFallback` | `true` | Allow a generic ornamental-chicken image when no breed-specific image exists (site or external source) |
 | `defaultImageAlt` | `观赏鸡图片` | Fallback alt when the selected media has none |
+| `externalImages` | `true` | Fetch and upload a licensed Wikimedia Commons image when the site media library has no suitable match |
+| `externalImageMinWidth` | `800` | Minimum external image width in pixels (400–4000) |
+| `externalImageUserAgent` | package identifier | User-Agent for external API requests; one line, at most 256 characters, and may include contact details |
 | `minAnchorLength` | `2` | Minimum characters/word units for ordinary inline anchors (2–30); higher means fewer and longer anchors |
 | `searchMaxPosts` | `300` | Maximum published posts scanned (1–2000) |
 | `searchMaxMedia` | `300` | Maximum image media items scanned (1–2000) |
 | `updateMediaAlt` | `true` | Fill an empty alt attribute on the selected media |
 | `topicGroups` | built-in ornamental-chicken groups | Array of `{ id, label?, keywords, weight? }`; replaces the default dictionary |
-| `breeds` | built-in breed list | Array of `{ name, aliases }`; replaces the default dictionary |
+| `breeds` | built-in breed list | Array of `{ name, aliases, searchTerms? }`; `searchTerms` feeds external image search and replaces the default breed dictionary when supplied |
 | `excludePostIds` | `[]` | Post IDs that must never be link targets |
 | `excludeImageIds` | `[]` | Media IDs that must never be selected automatically |
 | `registerSkill` | `true` | Register the embedded `wordpress-auto-publish` skill |
+
+## External images and licensing
+
+- External images come only from **Wikimedia Commons**. The plugin does not scrape general image search results and does not generate images.
+- Search uses the `searchTerms` of the primary breed (or of the sole detected breed) first. The built-in breed list includes English search terms such as `Serama chicken`; custom `breeds` entries can add their own `searchTerms`.
+- Only clearly identified **CC BY, CC BY-SA, CC0 or public-domain** images are accepted. Licenses containing NC or ND terms, GFDL, unknown licenses and missing license metadata are skipped.
+- Images are downloaded only over HTTPS from Wikimedia image hosts, within a size limit, and after checking Content-Type and the JPEG/PNG/WebP file signature.
+- Each new image is uploaded to the WordPress media library with title, alt, caption, description, source, author and license metadata. A marked image-credit block is added to the article; a later run replaces that block instead of duplicating it.
+- Text heuristics reject obvious mismatches, including descriptions that say “not a …”, food/meat images, cockfighting/blood imagery and irrelevant egg/chick images. These checks use provider metadata rather than visual recognition, so human review is still recommended.
+- Filtering is an engineering safeguard, not legal advice. Confirm attribution and usage requirements for your site, jurisdiction and intended commercial use.
+- Disable external images with `externalImages: false` (plugin config) or `external_image: false` (per call). A `dry_run` does not download or upload external images.
 
 ## Embedded skill
 
@@ -196,16 +212,18 @@ The registered `wordpress-auto-publish` skill tells the agent to:
 3. Call `wordpress_auto_publish_post`, defaulting to draft unless the user explicitly asks for a public post.
 4. Report the post ID/status/URL, the links actually added, the chosen image and all warnings.
 
-This is how automatic search covers pre-writing research; the publishing tool itself owns site search, internal links and image selection. The plugin contains no web-image scraping or image-generation calls.
+This is how automatic search covers pre-writing research; the publishing tool itself owns site search, internal links and image selection. When needed it queries licensed Wikimedia Commons images, but it contains no general image-search scraping or image-generation calls.
 
 ## Safety and limitations
 
-- Sends site URL, username and application password only to the configured WordPress site.
+- WordPress credentials, site URL and article content are sent only to the configured WordPress site. When external images are enabled, only article-derived search keywords are sent to Wikimedia Commons; the application password is never sent there.
 - The application password is read from the credential store/environment and is never returned in tool output or errors.
-- Reads users, published posts, categories and media; creates/updates posts; optionally fills empty media alt text.
-- Does not delete posts or replace media files, and does not create categories or tags.
+- WordPress work goes through REST: reading users, published posts, categories and media; creating/updating posts; uploading external images; updating media alt, title, caption and description.
+- Does not delete posts or media, and does not replace existing media files. External images become new media attachments. If an image upload succeeds but the post save then fails, the attachment may remain because the plugin does not delete media.
+- External downloads use a host allow-list, HTTPS, MIME/file-signature checks and a size limit. Only clear CC BY, CC BY-SA, CC0 and public-domain licenses are accepted.
+- Source and license information is saved on the media item and in a visible article credit. Provider metadata can be incomplete or wrong, and matching remains heuristic; the site owner remains responsible for final attribution and license review.
 - Does not read or publish local files; the body comes from the tool call.
-- Automatic image selection uses titles, alt text, captions, descriptions and source-post titles. It is not visual recognition.
+- Site image matching uses titles, alt text, captions, descriptions and source-post titles; external matching uses Wikimedia metadata. Neither is visual recognition, and the plugin does not generate images.
 - Ranking is heuristic, based on the configured topic and breed dictionaries. Use `dry_run` before the first real publish on a new site or a new vocabulary.
 - Themes that already print featured images may visually duplicate the image if `insertInlineImage` is enabled. It is off by default.
 
@@ -217,13 +235,14 @@ npm run build
 npm test
 ```
 
-`npm test` builds first and then runs `node --test`. The suite covers Markdown rendering, automatic ranking, safe anchor insertion, related-reading blocks, image selection/exclusion, configuration resolution, DSH credential reads, and mocked WordPress create/update/preview flows.
+`npm test` builds first and then runs `node --test`. The suite covers Markdown rendering, automatic ranking, safe anchor insertion, related-reading blocks, site image selection/exclusion, external image search/license filtering/download checks/upload and attribution, configuration resolution, DSH credential reads, and mocked WordPress create/update/preview flows.
 
 Main files:
 
 - `src/plugin.ts` — DSH Host entry and the four tools.
 - `src/automation.ts` — topic/breed detection, related-post ranking, anchor selection/injection, media selection.
 - `src/auto-publish.ts` — orchestration and REST workflow.
+- `src/external-images.ts` — Wikimedia Commons search, license filtering and download validation.
 - `src/index.ts` — WordPress REST client.
 - `src/skill.ts` — embedded skill text.
 - `lib/markdown.js` — dependency-free Markdown-to-HTML renderer.
