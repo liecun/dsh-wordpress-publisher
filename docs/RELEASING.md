@@ -42,7 +42,7 @@ A fresh npm release can be hidden from `dsh plugin add` for a short pnpm protect
 
 ## 3. Publish the source on GitHub
 
-Create the public repository `liehong/dsh-wordpress-publisher`, add the `dsh-plugin` topic, and push `main`. The committed `dist/` plus `dsh.bundle.patch` make source/GitHub installs work without a build step. Keep `dist/` up to date with `npm run build` when changing `src/`.
+Create the public repository `liecun/dsh-wordpress-publisher`, add the `dsh-plugin` topic, and push `main`. The committed `dist/` plus `dsh.bundle.patch` make source/GitHub installs work without a build step. Keep `dist/` up to date with `npm run build` when changing `src/`.
 
 Optionally create a GitHub Release tagged `v2.1.0` and attach `liehong-dsh-wordpress-publisher-2.1.0.tgz`. A release asset is not required when the npm package is available, but it gives users a source-independent fallback.
 
@@ -52,7 +52,7 @@ The community market is `awesome-dsh-plugin` / dshmarket. It is a curated GitHub
 
 1. The new repository must be at least one day old and carry the `dsh-plugin` topic.
 2. Fork `awesome-dsh-plugin/awesome-dsh-plugin`.
-3. Copy `marketplace/liehong__dsh-wordpress-publisher.yml` from this repository to `data/plugins/liehong__dsh-wordpress-publisher.yml` in the fork.
+3. Copy `marketplace/liecun__dsh-wordpress-publisher.yml` from this repository to `data/plugins/liecun__dsh-wordpress-publisher.yml` in the fork.
 4. Commit, push, and open a pull request. The entry is one file; do not edit the generated READMEs by hand.
 5. Wait for the site/CI checks and maintainer review. Merging the PR makes the entry appear in the community market after the site rebuild.
 

@@ -255,8 +255,8 @@ Main files:
 Release, deployment and market-submission steps are documented in [docs/RELEASING.md](docs/RELEASING.md).
 
 
-MIT licensed. Source of truth: [liehong/dsh-wordpress-publisher](https://github.com/liehong/dsh-wordpress-publisher). npm package: `@liehong/dsh-wordpress-publisher`.
+MIT licensed. Source of truth: [liecun/dsh-wordpress-publisher](https://github.com/liecun/dsh-wordpress-publisher). npm package: `@liehong/dsh-wordpress-publisher`.
 
-The community-market listing draft lives at `marketplace/liehong__dsh-wordpress-publisher.yml`. To be listed by awesome-dsh-plugin / dshmarket, the public GitHub repository must be at least one day old, carry the `dsh-plugin` topic, and the published npm version must be installable. Those conditions are checked before the listing PR is submitted.
+The community-market listing draft lives at `marketplace/liecun__dsh-wordpress-publisher.yml`. To be listed by awesome-dsh-plugin / dshmarket, the public GitHub repository must be at least one day old, carry the `dsh-plugin` topic, and the published npm version must be installable. Those conditions are checked before the listing PR is submitted.
 
 For the full Chinese documentation, see [README.md](README.md).

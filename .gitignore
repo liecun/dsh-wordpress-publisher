@@ -8,3 +8,12 @@ Thumbs.db
 .env
 .env.*
 .npmrc
+
+# Local secrets and credentials — never commit
+.credentials
+.credentials.*
+credentials/
+secrets/
+*.pem
+*.key
+*.p12

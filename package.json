@@ -67,13 +67,13 @@
   },
   "author": "liehong",
   "license": "MIT",
-  "homepage": "https://github.com/liehong/dsh-wordpress-publisher#readme",
+  "homepage": "https://github.com/liecun/dsh-wordpress-publisher#readme",
   "repository": {
     "type": "git",
-    "url": "git+https://github.com/liehong/dsh-wordpress-publisher.git"
+    "url": "git+https://github.com/liecun/dsh-wordpress-publisher.git"
   },
   "bugs": {
-    "url": "https://github.com/liehong/dsh-wordpress-publisher/issues"
+    "url": "https://github.com/liecun/dsh-wordpress-publisher/issues"
   },
   "devDependencies": {
     "@deepseek-ai/cordis": "4.1.0",

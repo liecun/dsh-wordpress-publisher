@@ -5,7 +5,7 @@ The file in this directory is the proposed entry for the awesome-dsh-plugin / ds
 To submit it, copy the YAML file into the community repository at:
 
 ```text
-data/plugins/liehong__dsh-wordpress-publisher.yml
+data/plugins/liecun__dsh-wordpress-publisher.yml
 ```
 
 Before opening the pull request:
