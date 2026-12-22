@@ -6,7 +6,7 @@
  * picks an image from the site's own media library. Network access stays in
  * `index.ts`, `auto-publish.ts` and `external-images.ts`.
  */
-import type { WpMedia } from './index.js';
+import type { WpMedia } from './adapters/wordpress.js';
 /** A configurable topic group used both for related-post search and anchors. */
 export interface TopicGroupDefinition {
     id: string;

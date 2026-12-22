@@ -7,7 +7,7 @@
  * an allow-listed image host; upload and publishing stay in auto-publish.ts.
  */
 import { type ArticleProfile, type AutomationSettings, type ExternalImageAttribution } from './automation.js';
-export declare const DEFAULT_EXTERNAL_IMAGE_USER_AGENT = "@liehong/dsh-wordpress-publisher/2.1.0 (https://www.npmjs.com/package/@liehong/dsh-wordpress-publisher)";
+export declare const DEFAULT_EXTERNAL_IMAGE_USER_AGENT = "@liehong/dsh-wordpress-publisher/2.2.0 (https://www.npmjs.com/package/@liehong/dsh-wordpress-publisher)";
 /** A query planned for an external image provider. */
 export interface PlannedExternalImageQuery {
     query: string;

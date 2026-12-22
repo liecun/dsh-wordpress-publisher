@@ -1,0 +1,56 @@
+{
+  "version": 1,
+  "defaultSiteId": "main-site",
+  "sites": [
+    {
+      "id": "main-site",
+      "adapter": "wordpress",
+      "label": "Main WordPress site",
+      "baseUrlRef": "WP_BASE_URL",
+      "usernameRef": "WP_USERNAME",
+      "applicationPasswordEnv": "WP_APP_PASSWORD",
+      "defaultStatus": "draft"
+    },
+    {
+      "id": "second-wordpress",
+      "adapter": "wordpress",
+      "label": "Second WordPress site",
+      "baseUrl": "https://second.example.com",
+      "username": "editor",
+      "applicationPasswordEnv": "SECOND_WP_APP_PASSWORD",
+      "defaultStatus": "draft",
+      "timeoutMs": 15000
+    },
+    {
+      "id": "cms",
+      "adapter": "rest",
+      "label": "Generic JSON CMS",
+      "baseUrl": "https://cms.example.com",
+      "auth": {
+        "type": "bearer",
+        "tokenEnv": "CMS_API_TOKEN"
+      },
+      "paths": {
+        "create": "/api/articles",
+        "update": "/api/articles/{id}",
+        "get": "/api/articles/{id}",
+        "search": "/api/articles",
+        "health": "/api/health"
+      },
+      "updateMethod": "PATCH",
+      "defaultStatus": "draft"
+    },
+    {
+      "id": "docs",
+      "adapter": "static-git",
+      "label": "Static docs site (read-only skeleton)",
+      "repositoryPath": "/srv/sites/example-docs",
+      "contentDir": "content/posts",
+      "draftsDir": "content/drafts",
+      "fileExtension": "md",
+      "branch": "main",
+      "pushTokenEnv": "DOCS_GIT_PUSH_TOKEN",
+      "defaultStatus": "draft"
+    }
+  ]
+}

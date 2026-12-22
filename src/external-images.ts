@@ -17,7 +17,7 @@ import {
 } from './automation.js'
 
 export const DEFAULT_EXTERNAL_IMAGE_USER_AGENT =
-  '@liehong/dsh-wordpress-publisher/2.1.0 (https://www.npmjs.com/package/@liehong/dsh-wordpress-publisher)'
+  '@liehong/dsh-wordpress-publisher/2.2.0 (https://www.npmjs.com/package/@liehong/dsh-wordpress-publisher)'
 
 const COMMONS_API = 'https://commons.wikimedia.org/w/api.php'
 const COMMONS_REST_SEARCH = 'https://commons.wikimedia.org/w/rest.php/v1/search/page'

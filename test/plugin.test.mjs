@@ -1,10 +1,17 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { apply } from '../dist/plugin.js'
 
 const USERNAME = 'admin'
 const APP_PASSWORD = 'abcd efgh ijkl mnop qrst uvwx'
+
+const testDshHome = mkdtempSync(join(tmpdir(), 'dsh-wp-publisher-test-'))
+process.env.DSH_HOME = testDshHome
+after(() => rmSync(testDshHome, { recursive: true, force: true }))
 
 function createContext({ credentials, skills } = {}) {
   const tools = []
@@ -225,11 +232,22 @@ test('the connection tool reads the authenticated WordPress user', async () => {
     const result = await tool.execute({}, { signal: AbortSignal.timeout(5_000) })
     assert.deepEqual(result, {
       connected: true,
+      siteId: 'default',
+      adapter: 'wordpress',
+      label: 'Legacy WordPress site',
       siteUrl: server.baseUrl,
+      writable: true,
       username: USERNAME,
       userId: 7,
       displayName: 'Test User',
       userSlug: 'test-user',
+      availableSites: [{
+        siteId: 'default',
+        adapter: 'wordpress',
+        label: 'Legacy WordPress site',
+        default: true,
+        enabled: true,
+      }],
     })
     assert.equal(server.calls.length, 1)
     assert.equal(server.calls[0].method, 'GET')
@@ -288,6 +306,8 @@ test('the publish tool converts Markdown and defaults to draft', async () => {
       title: 'A draft article',
       link: 'http://127.0.0.1/post-123',
       editLink: `${server.baseUrl}/wp-admin/post.php?post=123&action=edit`,
+      siteId: 'default',
+      adapter: 'wordpress',
     })
 
     assert.equal(server.calls.length, 1)

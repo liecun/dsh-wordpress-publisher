@@ -10,3 +10,10 @@
         defaultStatus: 'draft'
         # Set to false to use only the site media library.
         externalImages: true
+        # Multi-site routing is optional. Without a site file or inline `sites`,
+        # the legacy WP_BASE_URL / WP_USERNAME / WP_APP_PASSWORD mode is used.
+        # The default file is $DSH_HOME/wordpress-publisher/sites.json when it exists.
+        # See docs/MULTISITE.md and docs/sites.example.json.
+        # sitesFile: '~/.dsh/wordpress-publisher/sites.json'
+        # defaultSiteId: 'guanshangji'
+        # idempotency: true

@@ -1,5 +1,34 @@
 # Changelog
 
+## 2.2.0 — 2026-12-22
+
+### Added
+
+- Multi-site publishing: all four existing tools accept one optional `siteId` selector; no per-site tool definitions are registered. Omit it to use `defaultSiteId`; `wordpress_test_connection` returns `availableSites`.
+- `docs/MULTISITE.md`, `docs/sites.example.json` and a default site file at `$DSH_HOME/wordpress-publisher/sites.json` (override with `config.sitesFile`; inline `sites` also supported).
+- A shared Article model (`src/article.ts`) and `SiteAdapter` contract (`src/adapters/types.ts`). WordPress logic now lives in `src/adapters/wordpress.ts`; `src/index.ts` remains a compatibility export.
+- Generic REST adapter (`src/adapters/rest.ts`) with configurable paths, bearer/basic/header credential refs, search/update support and `Idempotency-Key` on create.
+- Read-only static Git adapter skeleton (`src/adapters/static-git.ts`): validates the repository and plans draft/content paths without writing files or running git.
+- Idempotent creates through a DSH-private ledger (`$DSH_HOME/wordpress-publisher/idempotency.json` by default, configurable or disableable with `config.idempotency`). The key covers the target configuration and full request identity (status, taxonomy, featured media, auto options), replays return `deduplicated: true`, concurrent identical calls share one in-flight result, and ledger writes are serialized with a lock file.
+- Unified `PublisherError` classification with `category`, `retryable`, `httpStatus`, `code`, `siteId` and adapter context.
+- Browser-fallback interface only (`src/adapters/browser-fallback.ts`), disabled by default. No Playwright, Puppeteer or Chromium dependency is shipped.
+
+### Changed
+
+- Legacy single-site configuration is unchanged when no `sites` or site file is configured: `WP_BASE_URL` / `WP_USERNAME` / `WP_APP_PASSWORD` still resolve, default site ID is `default`, tool names are unchanged, and new posts still default to draft.
+- `baseUrl` / `username` at the top level no longer synthesize a site once explicit `sites` or a site file is present; include the existing site in the explicit list and set `defaultSiteId` to keep scheduled jobs on the same target.
+- WordPress auto links/images remain WordPress-only. REST/static adapters publish or preview without them and return a warning.
+- Adapter errors now expose classification in the message suffix and as machine-readable properties.
+- Site files reject plaintext secret-like fields; passwords and tokens must be credential references. Base URLs reject embedded userinfo, query strings and fragments, and REST paths reject query strings/fragments.
+
+### Tests
+
+- Added mock tests for two WordPress sites with per-site credentials, site-file loading, plaintext-secret rejection, URL-credential rejection, REST create/search/update/idempotency, scoped idempotency identity and target changes, raw/missing article content, idempotency disablement, classified REST/WordPress errors including malformed responses, static-Git skeleton behavior, the shipped site example, and absence of browser dependencies.
+
+### Not changed
+
+- No production schedule, profile config, cron entry or credential store entry was modified. No npm release or GitHub push is part of this change.
+
 ## 2.1.0 — 2026-12-19
 
 ### Added

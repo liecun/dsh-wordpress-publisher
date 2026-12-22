@@ -1,14 +1,14 @@
 # @liehong/dsh-wordpress-publisher
 
-把 Markdown 文章发布到 WordPress，并自动完成**站内文章检索、内链添加、观赏鸡配图选择**的 DeepSeek Harness（DSH）插件。
+把 Markdown 文章发布到 WordPress，并自动完成**站内文章检索、内链添加、观赏鸡配图选择**的 DeepSeek Harness（DSH）插件。2.2.0 起支持多站点：通过配置把文章发送到多个 WordPress 站点、通用 REST 接口，或只读的静态站 Git 适配器骨架；四个工具统一用可选 `siteId` 选择站点，默认仍只发草稿。
 
-当前版本：**2.1.0**。许可证：MIT。
+当前版本：**2.2.0**。许可证：MIT。
 
 > 自动配图优先使用配置的 WordPress 站点媒体库；启用外部配图时，会在需要时向 Wikimedia Commons 查询有明确许可的观赏鸡图片并上传到站点媒体库。插件不生成图片，也不抓取通用图片搜索结果。写稿前联网查资料由内置的 `wordpress-auto-publish` 技能通过宿主搜索工具完成。
 
 ## 功能
 
-- **`wordpress_auto_publish_post`**：全自动发布或更新。
+- **`wordpress_auto_publish_post`**：全自动发布或更新（自动内链和配图只对 WordPress 适配器实现，其他适配器发布文章并给出 warning）。
   - 搜索站点内已发布文章，按主题、品种、分类和标题内容给相关文章打分。
   - 在正文的安全位置插入自然锚文本；无法安全插入的文章进入文末「相关阅读」区块。
   - 从站点媒体库选择与文章品种/主题相关的观赏鸡图片；找不到同品种图片时，可从 Wikimedia Commons 获取许可图片并上传，默认设为特色图片，并保留来源和署名。
@@ -18,6 +18,8 @@
 - **`wordpress_test_connection`**：只读检查站点地址、用户名和应用密码。
 - **`wordpress_publish_post`**：保留的手动发布工具，不做自动搜索、不自动加内链、不自动配图。
 - **`wordpress-auto-publish` 技能**：指导 AI 先联网检索，再写稿并调用自动发布工具，适合“写一篇关于……的文章并发布”的完整流程。
+- **多站点**：`wordpress_test_connection` 返回可用站点；`sites.json` 或内联 `sites` 配置多个 WordPress/REST/静态站条目。凭据只写引用名，站点密码和令牌不进入配置文件。
+- **幂等与错误分类**：创建操作默认使用 DSH 私有幂等账本；重复调用返回 `deduplicated: true`。错误统一为 `PublisherError`，带 `category`、`retryable`、`siteId` 和适配器信息。
 
 ## 自动处理流程
 
@@ -60,7 +62,7 @@
 从 npm 安装：
 
 ```bash
-dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.1.0
+dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.2.0
 ```
 
 也可以打开 **Plugins（插件）→ Add plugin（添加插件）**，输入 `@liehong/dsh-wordpress-publisher`。新发布的版本可能被 pnpm 的“新版本保护期”暂时跳过，立即安装时请带明确版本号。
@@ -126,6 +128,42 @@ dsh web
 
 在 WordPress 后台 **用户 → 个人资料 → 应用程序密码** 创建一个专用的应用密码。不要使用 WordPress 登录密码。应用密码可以单独撤销；更改 WordPress 账号或密码后，只需更新凭据存储中的 `WP_APP_PASSWORD`，不必重启 DSH。
 
+## 多站点配置
+
+所有工具都接受同一个可选的 `siteId`。省略时使用 `defaultSiteId`；`wordpress_test_connection` 会在 `availableSites` 中列出站点。旧安装不创建站点文件、不配置 `sites` 时仍走单站点模式，使用 `WP_BASE_URL` / `WP_USERNAME` / `WP_APP_PASSWORD` 引用，默认站点 ID 为 `default`，现有定时任务无需修改。
+
+默认站点文件是 `$DSH_HOME/wordpress-publisher/sites.json`（Linux 通常是 `~/.dsh/wordpress-publisher/sites.json`），也可用 `config.sitesFile` 指定。文件只放站点地址、账号和凭据**引用名**；出现明文 `password`、`token`、`secret` 等键会直接被拒绝。示例：
+
+```json
+{
+  "version": 1,
+  "defaultSiteId": "main-site",
+  "sites": [
+    {
+      "id": "main-site",
+      "adapter": "wordpress",
+      "baseUrlRef": "WP_BASE_URL",
+      "usernameRef": "WP_USERNAME",
+      "applicationPasswordEnv": "WP_APP_PASSWORD"
+    },
+    {
+      "id": "cms",
+      "adapter": "rest",
+      "baseUrl": "https://cms.example.com",
+      "auth": { "type": "bearer", "tokenEnv": "CMS_TOKEN" },
+      "paths": { "create": "/api/articles", "update": "/api/articles/{id}", "get": "/api/articles/{id}", "search": "/api/articles", "health": "/api/health" }
+    }
+  ]
+}
+```
+
+- **WordPress**：完整支持多站点和自动内链/配图；每个站点可用不同的 `applicationPasswordEnv`。
+- **通用 REST**：发送 JSON 文章；支持可配置路径、`Idempotency-Key` 请求头，以及 bearer/basic/header 凭据引用。自动内链/配图不适用于它。
+- **静态站 Git**：当前只是只读骨架，验证仓库并生成计划路径，不写文件、不执行 git；`publish` 返回 `unsupported`。
+- **浏览器兜底**：只保留接口（`src/adapters/browser-fallback.ts`），默认不启用，也不依赖 Playwright/Puppeteer/Chromium。
+
+完整字段、REST 调用约定、幂等账本和错误分类见 [docs/MULTISITE.md](docs/MULTISITE.md) 与 [docs/sites.example.json](docs/sites.example.json)。
+
 ## 使用
 
 在会话里直接描述任务即可。内置技能会自动引导完整流程。例如：
@@ -142,13 +180,14 @@ dsh web
 
 | 参数 | 说明 |
 | --- | --- |
+| `siteId` | 可选站点 ID；省略使用默认站点 |
 | `title` | 新文章必填；更新时省略表示保留原标题 |
 | `content` | 新文章必填；更新时省略表示继续使用现有正文 |
 | `content_format` | `markdown`（默认）或 `html` |
-| `post_id` | 要更新的已有文章 ID；省略则新建 |
+| `post_id` | 要更新的已有文章 ID；省略则新建。WordPress 用数字 ID，REST 可用字符串 ID |
 | `status` | 新文章默认 `draft`；更新时不传则保留原状态 |
 | `slug` / `excerpt` | 可选别名和摘要 |
-| `categories` / `tags` | 分类/标签 ID 数组；分类同时参与相关文章打分 |
+| `categories` / `tags` | 分类/标签 ID 或名称数组；WordPress 接受数字 ID，分类同时参与相关文章打分 |
 | `featured_media` | 强制使用指定媒体 ID；`0` 表示移除特色图 |
 | `auto_internal_links` | 本次是否自动加内链，默认跟随插件配置 |
 | `max_internal_links` | 本次最多新增内链数，0–10 |
@@ -160,7 +199,7 @@ dsh web
 
 `dry_run` 返回的 `internalLinks` 会标明每条链接是 `inline`（有正文锚文本）还是进入相关阅读；`image.featuredSet`、`image.inlineInserted`、`image.altUpdated` 表示计划执行的动作。使用外部图片时，`image.external` 和渲染结果会给出作者、许可和来源页；真正执行后，文章 ID、状态、链接和后台编辑地址会出现在结果里。
 
-`wordpress_search_content` 支持 `query`（留空则列出近期文章和媒体）和 `max_results`（1–20，默认 8）。返回的 `categories` 最多 30 个，包含 ID 和数量，方便给自动发布工具传 `categories`。
+`wordpress_search_content` 支持 `siteId`、`query`（留空则列出近期文章和媒体）和 `max_results`（1–20，默认 8）。返回的 `categories` 最多 30 个，包含 ID 和数量，方便给自动发布工具传 `categories`。
 
 ## 配置项
 
@@ -168,11 +207,15 @@ dsh web
 
 | 字段 | 默认值 | 说明 |
 | --- | --- | --- |
-| `baseUrl` | 无（回退到 `WP_BASE_URL`） | WordPress 站点根地址，支持子目录，不要带末尾 `/` |
+| `baseUrl` | 无（回退到 `WP_BASE_URL`） | WordPress 站点根地址，支持子目录，不要带末尾 `/`；禁止内嵌用户名/密码、查询串或片段 |
 | `username` | 无（回退到 `WP_USERNAME`） | WordPress 用户名 |
 | `applicationPasswordEnv` | `WP_APP_PASSWORD` | 应用密码的凭据引用名 / 环境变量名 |
 | `defaultStatus` | `draft` | 新文章默认状态：`draft`、`publish`、`pending`、`private` |
 | `timeoutMs` | `15000` | 单次 REST 请求超时（毫秒） |
+| `sites` | 无 | 内联多站点数组；存在时旧的顶层 `baseUrl`/`username` 不再生成站点 |
+| `sitesFile` | `$DSH_HOME/wordpress-publisher/sites.json`（存在时读取） | 多站点 JSON 文件路径 |
+| `defaultSiteId` | 单站点自动；多站点需配置 | 工具省略 `siteId` 时使用的站点 |
+| `idempotency` | `true` | 创建幂等；`false` 可关闭；或 `{ enabled, file, maxRecords }`；默认账本 `$DSH_HOME/wordpress-publisher/idempotency.json` |
 | `autoInternalLinks` | `true` | 自动内链默认开关 |
 | `maxInternalLinks` | `4` | 自动工具默认最多新增的内链数（0–10） |
 | `relatedLinks` | `true` | 没有安全锚文本时是否使用「相关阅读」区块 |
@@ -219,7 +262,7 @@ dsh web
 
 ## 安全与边界
 
-- WordPress 的站点地址、用户名、应用密码和文章内容只发送到配置的 WordPress 站点。外部配图启用时，只向 Wikimedia Commons 发送由文章品种/主题派生的检索词；应用密码不会发送给 Wikimedia。
+- 每个站点的地址、用户名/令牌和文章内容只发送到该站点配置的目标适配器。外部配图启用时，只向 Wikimedia Commons 发送由文章品种/主题派生的检索词；WordPress 应用密码和其他站点凭据不会发送给 Wikimedia 或其他站点。站点文件/内联配置拒绝明文密码和令牌，只接受 DSH credential store 的引用名。
 - 应用密码只从凭据存储或环境变量读取；不会进入插件配置、工具结果或错误文本。
 - WordPress 侧只通过 REST API 读写：读取用户、已发布文章、分类、媒体；创建/更新文章；上传外部图片；更新媒体 alt、标题、说明和来源。
 - 不删除文章或媒体，也不替换现有媒体文件；外部配图会新增媒体附件。如果外部图片上传成功而随后文章保存失败，媒体库中可能留下该附件，插件不会自动删除它。
@@ -229,6 +272,8 @@ dsh web
 - 自动选图依赖站点图片标题、alt、caption、描述、来源文章标题，以及 Wikimedia API 的标题、描述和许可元数据；不是图像识别，也不生成图片。
 - 内链和配图都是由规则和站点词表决定的启发式结果，发布前建议用 `dry_run` 检查，尤其是新主题或新站点词表。
 - 主题若已在正文顶部显示特色图，开启 `insertInlineImage` 会产生视觉上的重复；默认关闭该选项。
+- 通用 REST 和静态 Git 站点不会自动搜索/配图；REST 站点会按配置拿到文章 JSON 和凭据引用。静态 Git 目前只读，不会生成或写入文件。
+- 不随包提供 Playwright、Puppeteer 或 Chromium，浏览器兜底只有接口，避免在低内存服务器上常驻浏览器。
 
 ## 开发
 
@@ -238,15 +283,26 @@ npm run build
 npm test
 ```
 
-`npm test` 会先运行构建，再执行 `node --test`。测试覆盖：Markdown 转换、自动搜索排序、内链插入安全边界、相关阅读区块、站点图片选择与排除、外部图片检索/许可过滤/下载检查/上传与署名、配置解析、DSH 凭据读取，以及模拟 WordPress REST API 的创建/更新/预览流程。
+`npm test` 会先运行构建，再执行 `node --test`。测试覆盖：Markdown 转换、自动搜索排序、内链插入安全边界、相关阅读区块、站点图片选择与排除、外部图片检索/许可过滤/下载检查/上传与署名、配置解析、DSH 凭据读取、模拟 WordPress 的创建/更新/预览，以及多 WordPress 站点路由、站点文件、通用 REST、静态 Git 骨架、幂等重放、错误分类和无浏览器依赖检查。
 
 主要文件：
 
-- `src/plugin.ts`：DSH Host 插件入口与四个工具。
+- `src/plugin.ts`：DSH Host 插件入口与四个统一工具（`siteId`）。
+- `src/config.ts`：配置校验与多站点解析。
+- `src/sites.ts`：站点文件、适配器配置、凭据引用校验。
+- `src/runtime.ts`：站点路由、适配器构造、幂等和统一错误上下文。
+- `src/article.ts`：统一 Article 模型与 Markdown → HTML 规范化。
+- `src/errors.ts`：错误分类。
+- `src/idempotency.ts`：DSH 私有幂等账本。
+- `src/adapters/wordpress.ts`：原 WordPress REST 客户端 + WordPress SiteAdapter。
+- `src/adapters/rest.ts`：通用 REST 适配器。
+- `src/adapters/static-git.ts`：静态站 Git 只读骨架。
+- `src/adapters/browser-fallback.ts`：仅接口，不默认启用。
+- `src/adapters/types.ts`：SiteAdapter 契约。
 - `src/automation.ts`：主题/品种识别、相关文章排序、锚文本和内链注入、媒体选择等纯逻辑。
-- `src/auto-publish.ts`：自动发布编排和 REST 调用。
+- `src/auto-publish.ts`：WordPress 自动发布编排。
 - `src/external-images.ts`：Wikimedia Commons 图片检索、许可过滤、下载校验。
-- `src/index.ts`：WordPress REST 客户端。
+- `src/index.ts`：兼容导出（WordPress 客户端 + 新核心类型）。
 - `src/skill.ts`：内置技能正文。
 - `lib/markdown.js`：零依赖 Markdown → HTML 转换。
 - `test/`：Node 测试。

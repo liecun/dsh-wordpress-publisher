@@ -1,14 +1,14 @@
 # @liehong/dsh-wordpress-publisher
 
-A DeepSeek Harness (DSH) plugin that publishes Markdown articles to WordPress and automatically **searches the site, adds internal links and selects a matching ornamental-chicken image**.
+A DeepSeek Harness (DSH) plugin that publishes Markdown articles to WordPress and automatically **searches the site, adds internal links and selects a matching ornamental-chicken image**. Since 2.2.0 it is multi-site: one optional `siteId` selector routes the same four tools to multiple WordPress sites, a generic REST API, or a read-only static-Git adapter skeleton. New posts still default to draft.
 
-Current version: **2.1.0**. License: MIT.
+Current version: **2.2.0**. License: MIT.
 
 > Automatic images come from the configured WordPress media library first. When external images are enabled, the plugin can query Wikimedia Commons for clearly licensed ornamental-chicken images and upload them to the site media library. It does not generate images or scrape general image search results. Pre-writing web research is handled by the bundled `wordpress-auto-publish` skill through the host's DSH web-search tools.
 
 ## Features
 
-- **`wordpress_auto_publish_post`** — create or update a post with automatic optimization:
+- **`wordpress_auto_publish_post`** — create or update a post with automatic optimization (automatic links/images are implemented for WordPress adapters; other adapters publish and report a warning):
   - Searches published posts and scores related posts by topic, breed, category and title content.
   - Adds contextual internal-link anchors where safe; posts that cannot be anchored safely go into a related-reading block.
   - Selects a matching ornamental-chicken image from the site media library; when no breed-specific local image is available, it can fetch a licensed Wikimedia Commons image, upload it, preserve its source and attribution, and set it as the featured image by default.
@@ -18,6 +18,8 @@ Current version: **2.1.0**. License: MIT.
 - **`wordpress_test_connection`** — read-only check of the site, username and application password.
 - **`wordpress_publish_post`** — the original manual publisher. It performs no automatic search, linking or image selection.
 - **`wordpress-auto-publish` skill** — guides the agent through web research, drafting, and calling the auto publisher with the usual safety defaults.
+- **Multi-site routing** — `wordpress_test_connection` lists available sites; `sites.json` or inline `sites` configures WordPress/REST/static-Git entries. Credentials stay as DSH credential-store references, never as plaintext site-file values.
+- **Idempotency and classified errors** — creates use a DSH-private ledger by default; repeats return `deduplicated: true`. Adapter errors are `PublisherError` instances with `category`, `retryable`, `siteId` and adapter context.
 
 ## How the automatic pipeline works
 
@@ -59,7 +61,7 @@ Requirements:
 From npm:
 
 ```bash
-dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.1.0
+dsh plugin --profile web add @liehong/dsh-wordpress-publisher@2.2.0
 ```
 
 You can also use **Plugins → Add plugin** and search for `@liehong/dsh-wordpress-publisher`. Pnpm may skip a fresh npm release for a short protection window; pinning the version is the reliable way to install it immediately.
@@ -125,6 +127,42 @@ You can also keep the site URL and username in the plugin configuration and leav
 
 Create a dedicated application password in WordPress under **Users → Profile → Application Passwords**. Never use the account login password. The application password can be revoked independently; rotating it requires updating the credential/store value, not restarting DSH.
 
+## Multi-site configuration
+
+Every tool accepts the same optional `siteId`; omit it to use `defaultSiteId`. `wordpress_test_connection` returns `availableSites`. Existing single-site installs that do not create a site file or set `sites` keep using `WP_BASE_URL` / `WP_USERNAME` / `WP_APP_PASSWORD`, with default site ID `default`; existing scheduled jobs need no changes.
+
+The default site file is `$DSH_HOME/wordpress-publisher/sites.json` (usually `~/.dsh/wordpress-publisher/sites.json` on Linux); `config.sitesFile` overrides the path. It holds routes and credential **reference names** only, never passwords or tokens. Example:
+
+```json
+{
+  "version": 1,
+  "defaultSiteId": "main-site",
+  "sites": [
+    {
+      "id": "main-site",
+      "adapter": "wordpress",
+      "baseUrlRef": "WP_BASE_URL",
+      "usernameRef": "WP_USERNAME",
+      "applicationPasswordEnv": "WP_APP_PASSWORD"
+    },
+    {
+      "id": "cms",
+      "adapter": "rest",
+      "baseUrl": "https://cms.example.com",
+      "auth": { "type": "bearer", "tokenEnv": "CMS_TOKEN" },
+      "paths": { "create": "/api/articles", "update": "/api/articles/{id}", "get": "/api/articles/{id}", "search": "/api/articles", "health": "/api/health" }
+    }
+  ]
+}
+```
+
+- **WordPress** — full multi-site support, including automatic internal links and images; each site can use a different `applicationPasswordEnv`.
+- **Generic REST** — posts JSON articles, supports an `Idempotency-Key` header and configurable paths plus bearer/basic/header credential refs. Automatic links/images do not apply.
+- **Static Git** — phase-1 read-only skeleton: validates the repository and plans a path, but does not write files or run git; `publish` returns `unsupported`.
+- **Browser fallback** — interface only (`src/adapters/browser-fallback.ts`); disabled by default and does not depend on Playwright, Puppeteer or Chromium.
+
+See [docs/MULTISITE.md](docs/MULTISITE.md) and [docs/sites.example.json](docs/sites.example.json) for fields, the REST contract, the idempotency ledger and error categories. The detailed guide is in Chinese.
+
 ## Usage
 
 Describe the task in a session; the bundled skill guides the full workflow:
@@ -141,13 +179,14 @@ Describe the task in a session; the bundled skill guides the full workflow:
 
 | Argument | Description |
 | --- | --- |
+| `siteId` | Optional configured site ID; omit to use the default site |
 | `title` | Required for a new post; omit on update to keep the current title |
 | `content` | Required for a new post; omit on update to enhance the current body |
 | `content_format` | `markdown` (default) or `html` |
-| `post_id` | Existing post ID to update; omit to create |
+| `post_id` | Existing post ID to update; omit to create. WordPress uses numeric IDs; REST IDs may be strings |
 | `status` | New posts default to `draft`; omit on update to keep the current status |
 | `slug` / `excerpt` | Optional slug and excerpt |
-| `categories` / `tags` | Category/tag ID arrays; categories also improve related-post scoring |
+| `categories` / `tags` | Category/tag IDs or names; WordPress uses numeric IDs, and categories also improve related-post scoring |
 | `featured_media` | Force an existing media ID; `0` removes the featured image on update |
 | `auto_internal_links` | Whether this call adds internal links; defaults to plugin config |
 | `max_internal_links` | Maximum new links for this call, 0–10 |
@@ -159,17 +198,21 @@ Describe the task in a session; the bundled skill guides the full workflow:
 
 In a dry run, `internalLinks` marks each link as `inline` or related-reading. `image.featuredSet`, `image.inlineInserted` and `image.altUpdated` describe the planned actions. For external images, `image.external` and the rendered output include the author, license and source page. After a real call, the result includes the post ID, status, URL and edit URL.
 
-`wordpress_search_content` accepts `query` (empty lists recent content) and `max_results` (1–20, default 8). Its `categories` array (up to 30 items) includes IDs and counts.
+`wordpress_search_content` accepts `siteId`, `query` (empty lists recent content) and `max_results` (1–20, default 8). Its `categories` array (up to 30 items) includes IDs and counts.
 
 ## Configuration reference
 
 | Field | Default | Meaning |
 | --- | --- | --- |
-| `baseUrl` | none (falls back to `WP_BASE_URL`) | WordPress site root; subdirectory installs are supported, no trailing slash |
+| `baseUrl` | none (falls back to `WP_BASE_URL`) | WordPress site root; subdirectory installs are supported, no trailing slash, and no embedded userinfo, query string or fragment |
 | `username` | none (falls back to `WP_USERNAME`) | WordPress username |
 | `applicationPasswordEnv` | `WP_APP_PASSWORD` | Credential ref / environment variable name for the application password |
 | `defaultStatus` | `draft` | Default status for new posts: `draft`, `publish`, `pending`, `private` |
 | `timeoutMs` | `15000` | Per-request REST timeout in milliseconds |
+| `sites` | none | Inline multi-site entries; when present, legacy top-level `baseUrl`/`username` no longer synthesize a site |
+| `sitesFile` | `$DSH_HOME/wordpress-publisher/sites.json` when it exists | Multi-site JSON file path |
+| `defaultSiteId` | automatic for one site; required for multiple sites without a default | Site used when a tool omits `siteId` |
+| `idempotency` | `true` | Create idempotency; `false` disables it, or use `{ enabled, file, maxRecords }`; default ledger `$DSH_HOME/wordpress-publisher/idempotency.json` |
 | `autoInternalLinks` | `true` | Default automatic-link switch |
 | `maxInternalLinks` | `4` | Default maximum new links per auto publish (0–10) |
 | `relatedLinks` | `true` | Use the related-reading block when no safe anchor exists |
@@ -216,7 +259,7 @@ This is how automatic search covers pre-writing research; the publishing tool it
 
 ## Safety and limitations
 
-- WordPress credentials, site URL and article content are sent only to the configured WordPress site. When external images are enabled, only article-derived search keywords are sent to Wikimedia Commons; the application password is never sent there.
+- Each site's URL, username/token and article content are sent only to that site's configured adapter. When external images are enabled, only article-derived search keywords are sent to Wikimedia Commons; WordPress application passwords and other site credentials are never sent there or to another site. Site files reject plaintext passwords/tokens and accept credential-store references only.
 - The application password is read from the credential store/environment and is never returned in tool output or errors.
 - WordPress work goes through REST: reading users, published posts, categories and media; creating/updating posts; uploading external images; updating media alt, title, caption and description.
 - Does not delete posts or media, and does not replace existing media files. External images become new media attachments. If an image upload succeeds but the post save then fails, the attachment may remain because the plugin does not delete media.
@@ -226,6 +269,8 @@ This is how automatic search covers pre-writing research; the publishing tool it
 - Site image matching uses titles, alt text, captions, descriptions and source-post titles; external matching uses Wikimedia metadata. Neither is visual recognition, and the plugin does not generate images.
 - Ranking is heuristic, based on the configured topic and breed dictionaries. Use `dry_run` before the first real publish on a new site or a new vocabulary.
 - Themes that already print featured images may visually duplicate the image if `insertInlineImage` is enabled. It is off by default.
+- Generic REST and static Git sites do not get automatic search/image selection. The static Git adapter is read-only and writes no files.
+- No Playwright, Puppeteer or Chromium runtime is bundled; the browser fallback is interface-only so a low-memory server does not keep a browser resident.
 
 ## Development
 
@@ -235,15 +280,26 @@ npm run build
 npm test
 ```
 
-`npm test` builds first and then runs `node --test`. The suite covers Markdown rendering, automatic ranking, safe anchor insertion, related-reading blocks, site image selection/exclusion, external image search/license filtering/download checks/upload and attribution, configuration resolution, DSH credential reads, and mocked WordPress create/update/preview flows.
+`npm test` builds first and then runs `node --test`. The suite covers Markdown rendering, automatic ranking, safe anchor insertion, related-reading blocks, site image selection/exclusion, external image search/license filtering/download checks/upload and attribution, configuration resolution, DSH credential reads, mocked WordPress create/update/preview flows, multi-WordPress routing, site files, generic REST, the static-Git skeleton, idempotent replay, error categories and the absence of a browser dependency.
 
 Main files:
 
-- `src/plugin.ts` — DSH Host entry and the four tools.
+- `src/plugin.ts` — DSH Host entry and the four unified tools (`siteId`).
+- `src/config.ts` — configuration validation and multi-site resolution.
+- `src/sites.ts` — site files, adapter configuration and credential-reference validation.
+- `src/runtime.ts` — site routing, adapter construction, idempotency and error context.
+- `src/article.ts` — shared Article model and Markdown → HTML normalization.
+- `src/errors.ts` — error taxonomy.
+- `src/idempotency.ts` — DSH-private idempotency ledger.
+- `src/adapters/wordpress.ts` — original WordPress REST client plus the WordPress SiteAdapter.
+- `src/adapters/rest.ts` — generic REST adapter.
+- `src/adapters/static-git.ts` — read-only static-Git skeleton.
+- `src/adapters/browser-fallback.ts` — interface only; not enabled by default.
+- `src/adapters/types.ts` — SiteAdapter contract.
 - `src/automation.ts` — topic/breed detection, related-post ranking, anchor selection/injection, media selection.
-- `src/auto-publish.ts` — orchestration and REST workflow.
+- `src/auto-publish.ts` — WordPress auto-publish orchestration.
 - `src/external-images.ts` — Wikimedia Commons search, license filtering and download validation.
-- `src/index.ts` — WordPress REST client.
+- `src/index.ts` — compatibility exports (WordPress client plus new core types).
 - `src/skill.ts` — embedded skill text.
 - `lib/markdown.js` — dependency-free Markdown-to-HTML renderer.
 - `test/` — Node tests.

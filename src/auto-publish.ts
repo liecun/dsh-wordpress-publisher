@@ -41,7 +41,7 @@ import {
   type WpMedia,
   type WpPost,
   type WpPostStatus,
-} from './index.js'
+} from './adapters/wordpress.js'
 
 /** Post statuses exposed by the auto publisher. */
 export type AutoPublishStatus = 'draft' | 'publish' | 'pending' | 'private'
@@ -313,7 +313,7 @@ export async function autoPublishPost(
 
   if (isUpdate) {
     if (!Number.isSafeInteger(args.postId) || (args.postId ?? 0) <= 0) {
-      throw new DshWpError('postId must be a positive integer.')
+      throw new DshWpError('postId must be a positive integer.', { category: 'validation' })
     }
     existing = await publisher.getPost(args.postId as number, 'edit', effectiveSignal)
   }
@@ -323,7 +323,7 @@ export async function autoPublishPost(
     : existing === undefined
       ? ''
       : plainText(existing.title.raw ?? existing.title.rendered).trim()
-  if (title === '') throw new DshWpError('A new WordPress post needs a title, or an existing post needs its title preserved.')
+  if (title === '') throw new DshWpError('A new WordPress post needs a title, or an existing post needs its title preserved.', { category: 'validation' })
 
   let content: string
   let contentChanged = false
@@ -333,9 +333,9 @@ export async function autoPublishPost(
   } else if (existing !== undefined) {
     content = existing.content.raw ?? existing.content.rendered ?? ''
   } else {
-    throw new DshWpError('A new WordPress post needs content.')
+    throw new DshWpError('A new WordPress post needs content.', { category: 'validation' })
   }
-  if (!isUpdate && content.trim() === '') throw new DshWpError('A new WordPress post needs content.')
+  if (!isUpdate && content.trim() === '') throw new DshWpError('A new WordPress post needs content.', { category: 'validation' })
 
   const categories = args.categories ?? existing?.categories ?? []
   const autoLinksEnabled = args.autoInternalLinks ?? config.autoInternalLinks

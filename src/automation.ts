@@ -7,7 +7,7 @@
  * `index.ts`, `auto-publish.ts` and `external-images.ts`.
  */
 
-import type { WpMedia } from './index.js'
+import type { WpMedia } from './adapters/wordpress.js'
 
 /** A configurable topic group used both for related-post search and anchors. */
 export interface TopicGroupDefinition {

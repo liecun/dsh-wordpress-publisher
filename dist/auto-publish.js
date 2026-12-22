@@ -5,7 +5,7 @@
 import { renderMarkdownToHtml } from '../lib/markdown.js';
 import { appendAutoImageCredit, applyInternalLinks, buildArticleProfile, collectLinkHrefs, containsImage, escapeHtmlAttribute, escapeHtmlText, insertInlineImage, plainText, rankRelatedPosts, selectImage, stripAutoImageCredit, titleKey, toAutomationPosts, } from './automation.js';
 import { downloadExternalImage, findExternalImage, } from './external-images.js';
-import { DshWpError, } from './index.js';
+import { DshWpError, } from './adapters/wordpress.js';
 function clampInteger(value, minimum, maximum) {
     if (!Number.isFinite(value))
         return minimum;
@@ -156,7 +156,7 @@ export async function autoPublishPost(publisher, config, args, signal) {
     let existing;
     if (isUpdate) {
         if (!Number.isSafeInteger(args.postId) || (args.postId ?? 0) <= 0) {
-            throw new DshWpError('postId must be a positive integer.');
+            throw new DshWpError('postId must be a positive integer.', { category: 'validation' });
         }
         existing = await publisher.getPost(args.postId, 'edit', effectiveSignal);
     }
@@ -166,7 +166,7 @@ export async function autoPublishPost(publisher, config, args, signal) {
             ? ''
             : plainText(existing.title.raw ?? existing.title.rendered).trim();
     if (title === '')
-        throw new DshWpError('A new WordPress post needs a title, or an existing post needs its title preserved.');
+        throw new DshWpError('A new WordPress post needs a title, or an existing post needs its title preserved.', { category: 'validation' });
     let content;
     let contentChanged = false;
     if (typeof args.content === 'string') {
@@ -177,10 +177,10 @@ export async function autoPublishPost(publisher, config, args, signal) {
         content = existing.content.raw ?? existing.content.rendered ?? '';
     }
     else {
-        throw new DshWpError('A new WordPress post needs content.');
+        throw new DshWpError('A new WordPress post needs content.', { category: 'validation' });
     }
     if (!isUpdate && content.trim() === '')
-        throw new DshWpError('A new WordPress post needs content.');
+        throw new DshWpError('A new WordPress post needs content.', { category: 'validation' });
     const categories = args.categories ?? existing?.categories ?? [];
     const autoLinksEnabled = args.autoInternalLinks ?? config.autoInternalLinks;
     const requestedMaxLinks = clampInteger(args.maxInternalLinks ?? config.maxInternalLinks, 0, 10);

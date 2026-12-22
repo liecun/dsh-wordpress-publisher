@@ -1,10 +1,17 @@
-import test from 'node:test'
+import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
 import http from 'node:http'
+import { mkdtempSync, rmSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 import { apply } from '../dist/plugin.js'
 
 const USERNAME = 'admin'
 const APP_PASSWORD = 'abcd efgh ijkl mnop qrst uvwx'
+
+const testDshHome = mkdtempSync(join(tmpdir(), 'dsh-wp-publisher-test-'))
+process.env.DSH_HOME = testDshHome
+after(() => rmSync(testDshHome, { recursive: true, force: true }))
 
 function createContext() {
   const tools = []

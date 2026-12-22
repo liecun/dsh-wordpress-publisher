@@ -3,7 +3,7 @@
  * inject internal links and choose a matching ornamental-chicken image.
  */
 import { collectLinkHrefs, titleKey, type ArticleProfile, type AutomationPost, type AutomationSettings, type BreedDefinition, type ImageChoice, type InternalLink, type RankedPost, type TopicGroupDefinition } from './automation.js';
-import { DshWpPublisher, type WpMedia } from './index.js';
+import { DshWpPublisher, type WpMedia } from './adapters/wordpress.js';
 /** Post statuses exposed by the auto publisher. */
 export type AutoPublishStatus = 'draft' | 'publish' | 'pending' | 'private';
 /** Resolved plugin settings used by the auto publisher. */
